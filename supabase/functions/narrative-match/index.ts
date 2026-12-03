@@ -116,9 +116,12 @@ async function submit(p: any) {
     }
   }
 
+  // Optional pilot: restrict to named answers (e.g. a hand-checked sample).
+  const only: Set<string> | null = Array.isArray(p.response_ids) ? new Set(p.response_ids) : null;
   const requests: any[] = [];
   let pairs = 0, chars = 0;
   for (const a of answers) {
+    if (only && !only.has(a.id)) continue;
     const ts = themes.get(a.id);
     if (!ts || !a.response_text) continue;
     const cs = claims.filter((c) => c.company_id === a.company_id && ts.has(c.attribute_id));
