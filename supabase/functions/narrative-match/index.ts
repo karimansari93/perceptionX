@@ -13,7 +13,7 @@ import Anthropic from "https://esm.sh/@anthropic-ai/sdk@0.65.0";
 // Service-role callers only: every call can spend money.
 
 const MODEL = "claude-haiku-5-5";
-const MATCHER_VERSION = "narrative-v2-2026-11";
+const MATCHER_VERSION = "narrative-v3-2026-12";
 const CLASSIFIER_VERSION = "v2-2026-10-06";
 
 // @ts-ignore Deno.env is available in edge runtime
@@ -24,19 +24,20 @@ const anthropic = () => new Anthropic({ apiKey: env("CLAUDE_API_KEY") });
 const SYSTEM = `You compare what an employer says about itself with what an AI assistant told a job candidate.
 
 You get a list of the employer's claims, each with a label, and one AI answer. For EVERY claim, decide one verdict:
-- "echoes": the answer conveys the claim's specific point about this employer. A clear paraphrase counts; a generic mention of the topic does not.
-- "contradicts": the answer asserts the opposite of the claim, as an opinion or framing (claim "collaborative culture", answer "siloed and political"; claim "smooth interviews", answer "candidates find the process stressful and get no feedback").
-- "inaccurate": the answer asserts a specific fact about this employer (a policy, number, benefit, event or date) that cannot be true if the claim is true (claim "no bonuses", answer "Netflix pays an annual bonus").
-- "silent": everything else, including answers that touch the topic without making the claim's point.
+- "echoes": the answer states the claim's specific point about THIS employer, in the same direction. A clear paraphrase counts.
+- "contradicts": the answer states the opposite of the claim about THIS employer, as an opinion or framing.
+- "inaccurate": the answer states a specific fact about THIS employer (a policy, figure, benefit, event or date) that cannot be true if the claim is true.
+- "silent": everything else.
 
-Decision rules, in order:
-1. Leaving something out is never "contradicts" or "inaccurate". If the answer omits part of the claim, or does not mention a detail (a date, "day one", a number, a word like "no bonuses"), the verdict is "silent" or, if the specific point is still conveyed, "echoes".
-2. "contradicts" and "inaccurate" need a statement that conflicts with the claim. Ask: could both the claim and the answer's sentence be true at once? If yes, it is not a contradiction.
-3. Generic wording is not an echo. "Robust healthcare" does not echo "medical, dental and vision coverage from day one"; "good benefits" does not echo "vehicle discounts". The answer must name the specific thing.
-4. Judge only what the answer says about the named employer, not other companies.
-5. For every claim, use the claim's label exactly as given (for example "c_1a2b3c4d").
-6. For any verdict except "silent", "quote" is copied word for word from the answer (one sentence or less). For "silent", quote is "".
-7. "reason" is one short line.
+How to decide, in order:
+1. Find the sentences about THIS employer that address the claim's specific point. Sentences about other companies, the industry or candidates in general are ignored, so they lead to "silent".
+2. If those sentences agree with the claim, even partly or in other words, the verdict is "echoes", never "contradicts" or "inaccurate". Example: claim "staff can work from anywhere", answer "the company lets employees work remotely" -> echoes.
+3. Leaving something out is never "contradicts" or "inaccurate". Example: claim "free lunch every day", answer "the office has a cafeteria" -> silent.
+4. "contradicts" or "inaccurate" only when you can name the exact conflict: both statements cannot be true at once. Example: claim "a flat structure with few layers", answer "a rigid hierarchy with many approval layers" -> contradicts. Example: claim "16 weeks of paid parental leave", answer "the company offers 6 weeks of paid parental leave" -> inaccurate.
+5. Generic wording is not an echo: the answer must name the specific thing the claim names ("good benefits" does not echo a specific benefit).
+6. For every claim, use the claim's label exactly as given (for example "c_1a2b3c4d").
+7. For any verdict except "silent", "quote" is copied word for word from the answer (one sentence or less). For "silent", quote is "".
+8. "reason" is one short line; for "contradicts" or "inaccurate" it names the conflict.
 Return only JSON: {"results":[{"claim":"<label>","verdict":"...","quote":"...","reason":"..."}]}`;
 
 type Claim = { id: string; company_id: string; organization_id: string; claim_text: string; attribute_id: string };
