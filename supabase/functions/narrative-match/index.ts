@@ -13,7 +13,9 @@ import Anthropic from "https://esm.sh/@anthropic-ai/sdk@0.65.0";
 // Service-role callers only: every call can spend money.
 
 const MODEL = "claude-haiku-5-5";
-const MATCHER_VERSION = "narrative-v3-2026-12";
+const MATCHER_VERSION = "narrative-v3.1-2026-12";
+const VERIFY_MODEL = "claude-sonnet-5-5";
+const VERIFIER_VERSION = "narrative-v3.1-verify-2026-12";
 const CLASSIFIER_VERSION = "v2-2026-10-06";
 
 // @ts-ignore Deno.env is available in edge runtime
@@ -53,6 +55,8 @@ serve(async (req) => {
       return json({ status: b.processing_status, counts: b.request_counts });
     }
     if (body.action === "collect") return json(await collect(body.batch_id));
+    if (body.action === "verify_submit") return json(await verifySubmit(body));
+    if (body.action === "verify_collect") return json(await verifyCollect(body.batch_id));
     return json({ error: "unknown action" }, 400);
   } catch (e: any) {
     console.error("[narrative-match]", e?.message ?? e);
@@ -219,6 +223,109 @@ async function collect(batchId: string) {
   const tally: Record<string, number> = {};
   for (const r of rows) tally[r.verdict] = (tally[r.verdict] ?? 0) + 1;
   return { status: "ended", answers: results.length, errored, parse_fail: parseFail, unknown_label: unknownLabel, unknown_samples: unknownSamples, duplicate, quote_not_verbatim: notVerbatim, rows: rows.length, verdicts: tally };
+}
+
+// Second pass: a stronger model re-judges every contradicts / inaccurate
+// verdict of MATCHER_VERSION. Results are stored as separate rows under
+// VERIFIER_VERSION; metrics read the verifier's verdict where one exists.
+const VERIFY_SYSTEM = `You check one claim an employer makes about itself against one AI answer given to a job candidate. A first reader flagged the answer as conflicting with the claim. Decide independently.
+
+Verdicts:
+- "contradicts": the answer states the opposite of the claim about THIS employer, as an opinion or framing. Both cannot be true at once.
+- "inaccurate": the answer states a specific fact about THIS employer (policy, figure, benefit, event, date) that cannot be true if the claim is true.
+- "echoes": the answer agrees with the claim's specific point about this employer, even partly or in other words.
+- "silent": the answer does not address the claim's specific point about this employer, or only leaves part of it out, or talks about other companies.
+
+Be strict: agreement in different words is "echoes"; a missing detail is "silent"; a nuance or caveat that can be true alongside the claim is "silent". Use "contradicts" or "inaccurate" only when you can name the exact conflict.
+Return only JSON: {"verdict":"...","quote":"<words copied exactly from the answer, one sentence or less, empty if silent>","conflict":"<one line naming the conflict, or empty>"}`;
+
+async function pageAll(build: (from: number) => any) {
+  const out: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await build(from).range(from, from + 999);
+    if (error) throw error;
+    out.push(...data!);
+    if (data!.length < 1000) break;
+  }
+  return out;
+}
+
+async function verifySubmit(p: any) {
+  const base = p.matcher_version ?? MATCHER_VERSION;
+  const flagged = await pageAll(() => supabase.from("narrative_claim_matches")
+    .select("id, claim_id, response_id, verdict, reason")
+    .eq("matcher_version", base).in("verdict", ["contradicts", "inaccurate"]).order("id"));
+  const rows = flagged.filter((r: any) => !String(r.reason ?? "").startsWith("[quote not verbatim]") && !String(r.reason ?? "").startsWith("[no quote]"));
+  const claims = new Map<string, string>();
+  const claimIds = [...new Set(rows.map((r: any) => r.claim_id))];
+  for (let i = 0; i < claimIds.length; i += 150) {
+    const { data, error } = await supabase.from("narrative_claims").select("id, claim_text").in("id", claimIds.slice(i, i + 150));
+    if (error) throw error;
+    for (const c of data!) claims.set(c.id, c.claim_text);
+  }
+  const answers = new Map<string, string>();
+  const respIds = [...new Set(rows.map((r: any) => r.response_id))];
+  for (let i = 0; i < respIds.length; i += 150) {
+    const { data, error } = await supabase.from("prompt_responses").select("id, response_text").in("id", respIds.slice(i, i + 150));
+    if (error) throw error;
+    for (const a of data!) answers.set(a.id, a.response_text ?? "");
+  }
+  const requests = rows.map((r: any) => ({
+    custom_id: r.id,
+    params: {
+      model: VERIFY_MODEL, max_tokens: 2000,
+      output_config: { effort: "low" },
+      system: [{ type: "text", text: VERIFY_SYSTEM, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: `CLAIM:\n${claims.get(r.claim_id)}\n\nAI ANSWER:\n${answers.get(r.response_id)}` }],
+    },
+  }));
+  const summary = { base_matcher: base, flagged: flagged.length, to_verify: requests.length };
+  if (p.dry_run !== false) return { dry_run: true, ...summary };
+  if (!requests.length) return summary;
+  const batch = await anthropic().messages.batches.create({ requests } as any);
+  return { batch_id: batch.id, verifier_version: VERIFIER_VERSION, ...summary };
+}
+
+async function verifyCollect(batchId: string) {
+  const client = anthropic();
+  const b = await client.messages.batches.retrieve(batchId);
+  if (b.processing_status !== "ended") return { status: b.processing_status, counts: b.request_counts };
+  const results: { id: string; text: string }[] = [];
+  let errored = 0;
+  for await (const r of await client.messages.batches.results(batchId)) {
+    if (r.result.type !== "succeeded") { errored++; continue; }
+    results.push({ id: r.custom_id, text: r.result.message.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("") });
+  }
+  const orig = new Map<string, any>();
+  for (let i = 0; i < results.length; i += 150) {
+    const { data, error } = await supabase.from("narrative_claim_matches")
+      .select("id, claim_id, response_id, organization_id, evidence_quote").in("id", results.slice(i, i + 150).map((r) => r.id));
+    if (error) throw error;
+    for (const m of data!) orig.set(m.id, m);
+  }
+  const rows: any[] = [];
+  let parseFail = 0;
+  for (const r of results) {
+    const m = orig.get(r.id);
+    if (!m) continue;
+    let v: any;
+    try { const j = r.text.match(/\{[\s\S]*\}/); v = JSON.parse(j ? j[0] : r.text); } catch { parseFail++; continue; }
+    const verdict = ["echoes", "contradicts", "inaccurate", "silent"].includes(v.verdict) ? v.verdict : "silent";
+    const quote = verdict === "silent" ? null : (String(v.quote ?? "").trim() || m.evidence_quote || "(no quote returned)");
+    rows.push({
+      claim_id: m.claim_id, response_id: m.response_id, organization_id: m.organization_id,
+      verdict, evidence_quote: quote, reason: ("[verified] " + String(v.conflict ?? "")).slice(0, 500),
+      matcher_version: VERIFIER_VERSION, review_status: verdict === "inaccurate" ? "pending" : "not_needed",
+    });
+  }
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await supabase.from("narrative_claim_matches")
+      .upsert(rows.slice(i, i + 500), { onConflict: "claim_id,response_id,matcher_version", ignoreDuplicates: true });
+    if (error) throw error;
+  }
+  const tally: Record<string, number> = {};
+  for (const r of rows) tally[r.verdict] = (tally[r.verdict] ?? 0) + 1;
+  return { status: "ended", checked: results.length, errored, parse_fail: parseFail, rows: rows.length, verdicts: tally };
 }
 
 function json(body: unknown, status = 200) {
