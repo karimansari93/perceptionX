@@ -17,7 +17,7 @@ THEMES = {
 }
 MODELS = {"openai": "ChatGPT", "perplexity": "Perplexity", "google-ai-mode": "Google AI Mode",
           "google-ai-overviews": "Google AI Overviews", "claude": "Claude"}
-STATUS_COLOR = {"Aligned": "#0CBCB9", "Gap": "#C9CED8", "Contradiction": "#DB5E89", "Inaccurate": "#B23A63", "Not enough data": "#EEF0F4"}
+STATUS_COLOR = {"Aligned": "#0CBCB9", "Aligned but negative": "#F2B8CB", "Gap": "#C9CED8", "Contradiction": "#DB5E89", "Inaccurate": "#B23A63", "Not enough data": "#EEF0F4"}
 
 from decimal import Decimal, ROUND_HALF_UP
 def pct(v):
@@ -69,12 +69,17 @@ for i, name in enumerate(rival_names):
 
 # ---------- page ----------
 status_mix = D["status_mix"]
+# Legend shares rounded by largest remainder so they always add to 100%.
+_fl = {k: math.floor(v) for k, v in status_mix.items()}
+for k in sorted(status_mix, key=lambda k: status_mix[k] - _fl[k], reverse=True)[:100 - sum(_fl.values())]:
+    _fl[k] += 1
+mix_label = _fl
 claims_by_theme = {}
 for c in D["claims"]:
     claims_by_theme.setdefault(c["theme"], []).append(c)
 
 def chip(status):
-    fg = "#13274F" if status in ("Gap", "Not enough data") else "#fff"
+    fg = "#13274F" if status in ("Gap", "Not enough data", "Aligned but negative") else "#fff"
     return f'<span class="chip" style="background:{STATUS_COLOR[status]};color:{fg}">{e(status)}</span>'
 
 cards = "".join(f'''
@@ -159,7 +164,7 @@ footer{{display:flex;justify-content:space-between;font-size:12px;color:var(--mu
   <div class="k"><div class="v">{pct(D["alignment"])}</div><div class="l">Narrative alignment<br>answers that repeat at least one of your claims</div></div>
   <div class="k"><div class="l">Your claims, by status</div>
     <div class="mix">{"".join(f'<div style="width:{v}%;background:{STATUS_COLOR[s]}"></div>' for s, v in status_mix.items() if v)}</div>
-    <div class="legend-mix">{"".join(f'<span>{e(s)} {pct(v)}</span>' for s, v in status_mix.items() if v)}</div></div>
+    <div class="legend-mix">{"".join(f'<span>{e(s)} {mix_label[s]}%</span>' for s, v in status_mix.items() if v)}</div></div>
 </div></header>
 
 <div class="grid2">
