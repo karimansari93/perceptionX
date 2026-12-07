@@ -154,7 +154,10 @@ async function submit(p: any) {
   return { batch_id: batch.id, matcher_version: MATCHER_VERSION, ...summary };
 }
 
-const norm = (s: string) => s.replace(/\s+/g, " ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").trim().toLowerCase();
+// Markdown marks (bold, italics, code, headings, link brackets) are stripped on
+// both sides: answers are markdown, quotes often come back without the marks.
+// Without this, 124 of 231 October echoes failed the verbatim check (2026-12-07).
+const norm = (s: string) => s.replace(/[*_`#\[\]]/g, "").replace(/\s+/g, " ").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").trim().toLowerCase();
 
 async function collect(batchId: string) {
   const client = anthropic();
