@@ -100,7 +100,7 @@ If confirmed: Ford's hybrid claim shows 0.3% of relevant answers stating it inco
 
 ## 6. Decisions and outcome (Karim, 7 December 2026)
 
-Karim approved A to D in session ("go on all four"). E to G stay open for the 2027 plan.
+Karim approved A to D in session ("go on all four"). E (Claude for Ford) is parked: Karim, 7 December, "forget about claude for ford right now". F and G stay open for the 2027 plan.
 
 | # | Decision | What was done | Outcome |
 |---|---|---|---|
