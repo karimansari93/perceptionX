@@ -101,7 +101,7 @@ model_cells = "".join(f'''<div class="m"><span class="m-name">{e(MODELS.get(k, k
   <div class="bar"><div style="width:{v:.0f}%"></div></div><span class="m-val">{pct(v)}</span></div>''' for k, v in D["models"].items())
 
 editor = "".join(f'''<section class="grp"><h5>{e(THEMES[t])}</h5>{"".join(f"""
-  <div class="claim"><div><p>{e(c["claim"])}</p><p class="src-line">{e(c["source_label"])}</p></div>{chip(c["status"])}</div>""" for c in cs)}</section>'''
+  <div class="claim"><div><p>{e(c["claim"])}</p><p class="src-line">{e(c["source_label"])}{" · Close to the 20% line" if c.get("borderline") else ""}</p></div>{chip(c["status"])}</div>""" for c in cs)}</section>'''
                  for t, cs in sorted(claims_by_theme.items(), key=lambda kv: THEMES[kv[0]]))
 
 rival_switch = ""

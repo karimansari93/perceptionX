@@ -98,6 +98,24 @@ If confirmed: Ford's hybrid claim shows 0.3% of relevant answers stating it inco
 - **Which assistants matter most to candidates?** All assistants count equally today. Weighting by real candidate use would change the headline.
 - **How much of the conflict comes from employees rather than AI?** 77% of upheld conflicts relay what employees or candidates write. For most clients the lever is review sites and employee voice, not correcting AI.
 
+## 6. Decisions and outcome (Karim, 7 December 2026)
+
+Karim approved A to D in session ("go on all four"). E to G stay open for the 2027 plan.
+
+| # | Decision | What was done | Outcome |
+|---|---|---|---|
+| A | Inaccurate review | Backup `backup_20261207_narrative_inaccurate_review` (7 rows), then `review_status` set: 4 confirmed, 3 rejected (reviewer Karim). Rejected answers count as not mentioned. | Ford hybrid claim: 0.3% of relevant answers state it incorrectly (two answers giving the three-day policy). Netflix stock option claim: 0.5%. |
+| B | Re-score with the quote fix | Backup `backup_20261207_narrative_verbatim_rescore` (267 v3.1 rows marked "quote not verbatim"). 145 pass with formatting ignored and were relabelled `[verbatim on recheck 2026-12-07]`: 139 echoes (124 in scope, 15 CSL Seqirus) and 6 contradicts. The 6 contradicts went to the second reader (`msgbatch_01KNMsvw4Pk3dS13eyC76aKA`): 1 upheld (Netflix interview), 1 Inaccurate pending (Netflix no-bonus), 2 became echoes, 2 silent. | Alignment Ford 59.5% (forecast 59.7%), Netflix 82.3%, CSL 43.4%. No status change. |
+| C | Theme the never-themed answers | 124 answers queued as `narrative-unthemed-2026-12-07` in `theme_batch_items` (batch-only theming, classifier v2-2026-10-06); `competitor_themes` for them backed up first (`backup_20261207_narrative_unthemed_competitor_themes`, 145 rows). 35 came back with themes (Ford 28 of 110, CSL 7 of 13, Netflix 0 of 1). 33 of those became relevant to a claim and were matched with v3.2 (`msgbatch_015q6Hz5tHNLQEnoviCmu9Y9`: 96 checks, 29 echoes, no conflicts). | Relevant answers: Ford 2,491 to 2,517, CSL 1,944 to 1,951. **89 answers that name the employer still have no themes**: a classifier recall gap, not fixable without a classifier version bump, the reference check and Karim's sign-off. |
+| D | Borderline marks | Wilson 95% range per claim on the new figures. | Still 7 of 40: Ford century of history and tuition (Aligned); Netflix comprehensive benefits (Aligned), paid leave and mental health (Gap); CSL lifesaving therapies and incentive pay (Aligned). Marked in briefs, CSVs and previews. |
+
+Framing for the restored and new repeats was added the same day (`msgbatch_01T9TodoRfCN1M4X2D5zwc2j`, 199 requests). Unlabelled repeats are now about 1% (CSL 4%). AI spend for all of this: pennies, inside the $5 test approval.
+
+Updated figures for section 3 above:
+- Four shared assistants (no Claude): Ford 59.5%, CSL 45.5%, Netflix 86.0%.
+- Without each client's most-repeated claim: Ford 54.5% (the collaborative-culture claim is now the most repeated; earlier the test removed day-one healthcare), CSL 35.4% (hybrid working), Netflix 79.2% (people over process). Ford is less broad than the earlier test suggested: one claim carries about five points.
+- Aligned but negative is unchanged: Ford hybrid work (framing sentiment 19.0%) and Netflix keeper test (3.5%).
+
 ## Sources (public reporting used above)
 
 - Reuters via Investing.com, "Ford calls majority of workforce back to office four days a week": https://ng.investing.com/news/stock-market-news/ford-calls-majority-of-workforce-back-to-office-four-days-a-week--reuters-93CH-1982043
