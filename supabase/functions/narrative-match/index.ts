@@ -11,7 +11,10 @@ import Anthropic from "https://esm.sh/@anthropic-ai/sdk@0.65.0";
 //   {"action":"status",  "batch_id":"..."}
 //   {"action":"collect", "batch_id":"..."}
 //   {"action":"verify_submit"|"verify_collect", ...}   second pass on conflicts
+//     verify_submit takes "matcher_version" (base), optional "response_ids",
+//     and "only_unverified":true to skip pairs the verifier already checked
 //   {"action":"annotate_submit", "company_ids":[...], "matcher_version":"...", "dry_run":true|false}
+//     optional "response_ids" and "missing_only":true (rows without framing / cause)
 //   {"action":"annotate_collect", "batch_id":"...", "matcher_version":"..."}
 // Service-role callers only: every call can spend money.
 
@@ -236,8 +239,9 @@ async function collect(batchId: string) {
 }
 
 // Second pass: a stronger model re-judges every contradicts / inaccurate
-// verdict of MATCHER_VERSION. Results are stored as separate rows under
-// VERIFIER_VERSION; metrics read the verifier's verdict where one exists.
+// verdict of a base version (default MATCHER_VERSION). Results are stored as
+// separate rows under verifyOf(base) (for the current base, VERIFIER_VERSION);
+// metrics read the verifier's verdict where one exists.
 const VERIFY_SYSTEM = `You check one claim an employer makes about itself against one AI answer given to a job candidate. A first reader flagged the answer as conflicting with the claim. Decide independently.
 
 Verdicts:
@@ -271,7 +275,15 @@ async function verifySubmit(p: any) {
   const flagged = await pageAll(() => supabase.from("narrative_claim_matches")
     .select("id, claim_id, response_id, verdict, reason")
     .eq("matcher_version", base).in("verdict", ["contradicts", "inaccurate"]).order("id"));
-  const rows = flagged.filter((r: any) => !String(r.reason ?? "").startsWith("[quote not verbatim]") && !String(r.reason ?? "").startsWith("[no quote]"));
+  let rows = flagged.filter((r: any) => !String(r.reason ?? "").startsWith("[quote not verbatim]") && !String(r.reason ?? "").startsWith("[no quote]"));
+  // Optional: named answers only, and/or only pairs the verifier has not seen
+  // (top-ups after a re-score or a late theming run; never re-checks a pair).
+  if (Array.isArray(p.response_ids)) { const only = new Set(p.response_ids); rows = rows.filter((r: any) => only.has(r.response_id)); }
+  if (p.only_unverified === true) {
+    const done = new Set((await pageAll(() => supabase.from("narrative_claim_matches").select("claim_id, response_id")
+      .eq("matcher_version", verifyOf(base)).order("id"))).map((r: any) => r.claim_id + "|" + r.response_id));
+    rows = rows.filter((r: any) => !done.has(r.claim_id + "|" + r.response_id));
+  }
   const claims = new Map<string, string>();
   const claimIds = [...new Set(rows.map((r: any) => r.claim_id))];
   for (let i = 0; i < claimIds.length; i += 150) {
@@ -299,7 +311,7 @@ async function verifySubmit(p: any) {
   if (p.dry_run !== false) return { dry_run: true, ...summary };
   if (!requests.length) return summary;
   const batch = await anthropic().messages.batches.create({ requests } as any);
-  return { batch_id: batch.id, verifier_version: VERIFIER_VERSION, ...summary };
+  return { batch_id: batch.id, verifier_version: verifyOf(base), ...summary };
 }
 
 async function verifyCollect(batchId: string) {
@@ -315,7 +327,7 @@ async function verifyCollect(batchId: string) {
   const orig = new Map<string, any>();
   for (let i = 0; i < results.length; i += 150) {
     const { data, error } = await supabase.from("narrative_claim_matches")
-      .select("id, claim_id, response_id, organization_id, evidence_quote").in("id", results.slice(i, i + 150).map((r) => r.id));
+      .select("id, claim_id, response_id, organization_id, evidence_quote, matcher_version").in("id", results.slice(i, i + 150).map((r) => r.id));
     if (error) throw error;
     for (const m of data!) orig.set(m.id, m);
   }
@@ -333,7 +345,10 @@ async function verifyCollect(batchId: string) {
     rows.push({
       claim_id: m.claim_id, response_id: m.response_id, organization_id: m.organization_id,
       verdict, framing, cause_tag, evidence_quote: quote, reason: ("[verified] " + String(v.conflict ?? "")).slice(0, 500),
-      matcher_version: VERIFIER_VERSION, review_status: verdict === "inaccurate" ? "pending" : "not_needed",
+      // Stored under the verifier version of the row's own base, so the
+      // narrative_claim_final view pairs them (v3.1 rows re-checked after the
+      // 2026-12-07 verbatim fix get v3.1-verify; verdict rules are unchanged in v3.2).
+      matcher_version: verifyOf(m.matcher_version), review_status: verdict === "inaccurate" ? "pending" : "not_needed",
     });
   }
   for (let i = 0; i < rows.length; i += 500) {
@@ -374,7 +389,7 @@ async function finalRows(base: string, claimIds: string[], responseIds?: string[
   for (const ch of chunks) {
     out.push(...await pageAll(() => {
       let q = supabase.from("narrative_claim_matches")
-        .select("id, claim_id, response_id, verdict, reason, evidence_quote, matcher_version")
+        .select("id, claim_id, response_id, verdict, reason, evidence_quote, matcher_version, framing, cause_tag")
         .in("matcher_version", [base, verifyOf(base)]).in("claim_id", claimIds).neq("verdict", "silent");
       if (ch) q = q.in("response_id", ch);
       return q.order("id");
@@ -407,7 +422,13 @@ async function annotateSubmit(p: any) {
   if (!base || base.includes("-verify-")) throw new Error("matcher_version (base) required");
   const claims = await loadClaims(p.company_ids);
   const claimById = new Map(claims.map((c) => [c.id, c]));
-  const { echoes, upheld } = await finalRows(base, claims.map((c) => c.id));
+  // Optional top-up: named answers only, and/or only rows still missing a
+  // framing or cause tag (rows a re-score or a late theming run added).
+  const only = Array.isArray(p.response_ids) ? p.response_ids : undefined;
+  const all = await finalRows(base, claims.map((c) => c.id), only);
+  const missing = p.missing_only === true;
+  const echoes = missing ? all.echoes.filter((e: any) => !e.framing) : all.echoes;
+  const upheld = missing ? all.upheld.filter((u: any) => !u.cause_tag) : all.upheld;
 
   const byResp = new Map<string, any[]>();
   for (const e of echoes) { if (!byResp.has(e.response_id)) byResp.set(e.response_id, []); byResp.get(e.response_id)!.push(e); }
