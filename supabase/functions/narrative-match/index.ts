@@ -10,6 +10,9 @@ import Anthropic from "https://esm.sh/@anthropic-ai/sdk@0.65.0";
 //    "start":"2026-10-01", "end":"2026-11-01", "dry_run":true|false}
 //   {"action":"status",  "batch_id":"..."}
 //   {"action":"collect", "batch_id":"..."}
+//   {"action":"verify_submit"|"verify_collect", ...}   second pass on conflicts
+//   {"action":"annotate_submit", "company_ids":[...], "matcher_version":"...", "dry_run":true|false}
+//   {"action":"annotate_collect", "batch_id":"...", "matcher_version":"..."}
 // Service-role callers only: every call can spend money.
 
 const MODEL = "claude-haiku-5-5";
@@ -58,6 +61,8 @@ serve(async (req) => {
     if (body.action === "collect") return json(await collect(body.batch_id));
     if (body.action === "verify_submit") return json(await verifySubmit(body));
     if (body.action === "verify_collect") return json(await verifyCollect(body.batch_id));
+    if (body.action === "annotate_submit") return json(await annotateSubmit(body));
+    if (body.action === "annotate_collect") return json(await annotateCollect(body));
     return json({ error: "unknown action" }, 400);
   } catch (e: any) {
     console.error("[narrative-match]", e?.message ?? e);
@@ -336,6 +341,186 @@ async function verifyCollect(batchId: string) {
   const tally: Record<string, number> = {};
   for (const r of rows) tally[r.verdict + (r.cause_tag ? ":" + r.cause_tag : "") + (r.framing ? ":" + r.framing : "")] = (tally[r.verdict + (r.cause_tag ? ":" + r.cause_tag : "") + (r.framing ? ":" + r.framing : "")] ?? 0) + 1;
   return { status: "ended", checked: results.length, errored, parse_fail: parseFail, rows: rows.length, verdicts: tally };
+}
+
+// Annotation pass: adds framing (to final echoes) and cause tags (to upheld
+// conflicts) to an already-run, already-checked matcher version, without
+// changing any verdict. Cheaper than a full re-run and keeps the published
+// figures stable. Writes only the empty framing / cause_tag columns.
+const verifyOf = (base: string) => base.replace(/-([0-9]{4}-[0-9]{2})$/, "-verify-$1");
+
+const FRAMING_SYSTEM = `You read one AI answer given to a job candidate about an employer, and a list of the employer's claims. A first reader found that the answer repeats each claim; the quote shows where. For EVERY claim, say how the answer presents the claim's point:
+- "positive": as a strength, benefit or reason to join.
+- "neutral": as a plain fact, without judgement.
+- "negative": as a drawback, risk, criticism or cost to staff.
+Judge only the sentences about this employer that carry the claim's point, including any caveat attached to them. If the answer gives both a benefit and a drawback of the same point, choose the one it stresses; if neither is stressed, "neutral". Example: claim "flexible hours", answer "flexible hours here mean staff are expected to answer messages at any time" -> negative.
+Use each claim's label exactly as given (for example "c_1a2b3c4d").
+Return only JSON: {"results":[{"claim":"<label>","framing":"..."}]}`;
+
+const CAUSE_SYSTEM = `An employer makes a claim about itself. A checker confirmed that an AI answer given to a job candidate conflicts with the claim; the conflict line says how. Give the most likely cause of the conflict:
+- "ai_wrong": the answer states a fact that conflicts with the employer's current policy or offer (an outdated or mistaken fact).
+- "true_negative": the answer is plausibly accurate but framed against the employer (a real change, cut or limitation).
+- "people_report": the answer relays what employees or candidates say (reviews, forums, surveys).
+Return only JSON: {"cause":"...","why":"<one short line>"}`;
+
+async function finalRows(base: string, claimIds: string[], responseIds?: string[]) {
+  // Base and verifier rows for these claims; the final verdict follows the
+  // same rule as the narrative_claim_final view.
+  const out: any[] = [];
+  const chunks = responseIds ? Array.from({ length: Math.ceil(responseIds.length / 80) }, (_, i) => responseIds.slice(i * 80, i * 80 + 80)) : [null];
+  for (const ch of chunks) {
+    out.push(...await pageAll(() => {
+      let q = supabase.from("narrative_claim_matches")
+        .select("id, claim_id, response_id, verdict, reason, evidence_quote, matcher_version")
+        .in("matcher_version", [base, verifyOf(base)]).in("claim_id", claimIds).neq("verdict", "silent");
+      if (ch) q = q.in("response_id", ch);
+      return q.order("id");
+    }));
+  }
+  const byPair = new Map<string, { b?: any; v?: any }>();
+  for (const r of out) {
+    const k = r.claim_id + "|" + r.response_id;
+    const e = byPair.get(k) ?? {};
+    if (r.matcher_version === base) e.b = r; else e.v = r;
+    byPair.set(k, e);
+  }
+  const echoes: any[] = [], upheld: any[] = [];
+  for (const { b, v } of byPair.values()) {
+    if (v) {
+      if (v.verdict === "echoes") echoes.push({ ...v, quote: v.evidence_quote });
+      else if (v.verdict === "contradicts" || v.verdict === "inaccurate") upheld.push(v);
+      continue;
+    }
+    if (!b || b.verdict !== "echoes") continue;
+    const r = String(b.reason ?? "");
+    if (r.startsWith("[quote not verbatim]") || r.startsWith("[no quote]")) continue;
+    echoes.push({ ...b, quote: b.evidence_quote });
+  }
+  return { echoes, upheld };
+}
+
+async function annotateSubmit(p: any) {
+  const base = p.matcher_version;
+  if (!base || base.includes("-verify-")) throw new Error("matcher_version (base) required");
+  const claims = await loadClaims(p.company_ids);
+  const claimById = new Map(claims.map((c) => [c.id, c]));
+  const { echoes, upheld } = await finalRows(base, claims.map((c) => c.id));
+
+  const byResp = new Map<string, any[]>();
+  for (const e of echoes) { if (!byResp.has(e.response_id)) byResp.set(e.response_id, []); byResp.get(e.response_id)!.push(e); }
+  const respIds = [...new Set([...byResp.keys(), ...upheld.map((u) => u.response_id)])];
+  const answers = new Map<string, string>();
+  for (let i = 0; i < respIds.length; i += 150) {
+    const { data, error } = await supabase.from("prompt_responses").select("id, response_text").in("id", respIds.slice(i, i + 150));
+    if (error) throw error;
+    for (const a of data!) answers.set(a.id, a.response_text ?? "");
+  }
+
+  const requests: any[] = [];
+  let chars = 0;
+  for (const [rid, es] of byResp) {
+    const text = answers.get(rid);
+    if (!text) continue;
+    chars += text.length;
+    const list = es.map((e) => `${label(claimById.get(e.claim_id)!)}: ${claimById.get(e.claim_id)!.claim_text}\n  quote: ${e.quote ?? ""}`).join("\n");
+    requests.push({
+      custom_id: "f_" + rid,
+      params: {
+        model: MODEL, max_tokens: 800, thinking: { type: "disabled" },
+        system: [{ type: "text", text: FRAMING_SYSTEM, cache_control: { type: "ephemeral" } }],
+        messages: [{ role: "user", content: `CLAIMS:\n${list}\n\nAI ANSWER:\n${text}` }],
+      },
+    });
+  }
+  for (const u of upheld) {
+    const text = answers.get(u.response_id);
+    if (!text) continue;
+    requests.push({
+      custom_id: "k_" + u.id,
+      params: {
+        model: VERIFY_MODEL, max_tokens: 2000, output_config: { effort: "low" },
+        system: [{ type: "text", text: CAUSE_SYSTEM, cache_control: { type: "ephemeral" } }],
+        messages: [{ role: "user", content: `CLAIM:\n${claimById.get(u.claim_id)!.claim_text}\n\nCONFLICT:\n${String(u.reason ?? "").replace(/^\[verified\]\s*/, "")}\nQuote: ${u.evidence_quote ?? ""}\n\nAI ANSWER:\n${text}` }],
+      },
+    });
+  }
+  const summary = { base_matcher: base, echo_rows: echoes.length, framing_requests: byResp.size, framing_answer_chars: chars, cause_requests: upheld.length };
+  if (p.dry_run !== false) return { dry_run: true, ...summary };
+  const batch = await anthropic().messages.batches.create({ requests } as any);
+  return { batch_id: batch.id, ...summary };
+}
+
+async function annotateCollect(p: any) {
+  const base = p.matcher_version;
+  if (!base || base.includes("-verify-")) throw new Error("matcher_version (base) required");
+  const client = anthropic();
+  const b = await client.messages.batches.retrieve(p.batch_id);
+  if (b.processing_status !== "ended") return { status: b.processing_status, counts: b.request_counts };
+  const framingRes: { rid: string; text: string }[] = [], causeRes: { id: string; text: string }[] = [];
+  let errored = 0;
+  for await (const r of await client.messages.batches.results(p.batch_id)) {
+    if (r.result.type !== "succeeded") { errored++; continue; }
+    const text = r.result.message.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
+    if (r.custom_id.startsWith("f_")) framingRes.push({ rid: r.custom_id.slice(2), text });
+    else if (r.custom_id.startsWith("k_")) causeRes.push({ id: r.custom_id.slice(2), text });
+  }
+  const parse = (t: string) => { const m = t.match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : t); };
+
+  // Framing: map labels back to the row the final verdict reads.
+  const companyOf = new Map<string, string>();
+  const respIds = framingRes.map((f) => f.rid);
+  for (let i = 0; i < respIds.length; i += 150) {
+    const { data, error } = await supabase.from("prompt_responses").select("id, company_id").in("id", respIds.slice(i, i + 150));
+    if (error) throw error;
+    for (const a of data!) companyOf.set(a.id, a.company_id);
+  }
+  const claims = await loadClaims([...new Set(companyOf.values())]);
+  const byLabel = new Map(claims.map((c) => [c.company_id + "|" + label(c), c]));
+  const { echoes } = await finalRows(base, claims.map((c) => c.id), respIds);
+  const target = new Map(echoes.map((e) => [e.claim_id + "|" + e.response_id, e.id]));
+  const ids: Record<string, string[]> = { positive: [], neutral: [], negative: [] };
+  let parseFail = 0, unknown = 0;
+  for (const f of framingRes) {
+    let j: any;
+    try { j = parse(f.text); } catch { parseFail++; continue; }
+    for (const x of j.results ?? []) {
+      const m = String(x.claim ?? "").toLowerCase().match(/\bc_([0-9a-f]{8})\b/);
+      const c = m ? byLabel.get(companyOf.get(f.rid) + "|c_" + m[1]) : undefined;
+      const id = c ? target.get(c.id + "|" + f.rid) : undefined;
+      if (!id || !(x.framing in ids)) { unknown++; continue; }
+      ids[x.framing].push(id);
+    }
+  }
+  for (const [framing, list] of Object.entries(ids)) {
+    for (let i = 0; i < list.length; i += 150) {
+      const { error } = await supabase.from("narrative_claim_matches").update({ framing })
+        .in("id", list.slice(i, i + 150)).eq("verdict", "echoes");
+      if (error) throw error;
+    }
+  }
+
+  // Cause tags: custom_id is the verifier row id.
+  const causes: Record<string, string[]> = { ai_wrong: [], true_negative: [], people_report: [] };
+  const causeSamples: any[] = [];
+  for (const k of causeRes) {
+    let j: any;
+    try { j = parse(k.text); } catch { parseFail++; continue; }
+    if (!(j.cause in causes)) { unknown++; continue; }
+    causes[j.cause].push(k.id);
+    causeSamples.push({ id: k.id, cause: j.cause, why: String(j.why ?? "").slice(0, 200) });
+  }
+  for (const [cause_tag, list] of Object.entries(causes)) {
+    if (!list.length) continue;
+    const { error } = await supabase.from("narrative_claim_matches").update({ cause_tag })
+      .in("id", list).eq("matcher_version", verifyOf(base)).in("verdict", ["contradicts", "inaccurate"]);
+    if (error) throw error;
+  }
+  return {
+    status: "ended", errored, parse_fail: parseFail, unknown,
+    framing: Object.fromEntries(Object.entries(ids).map(([k, v]) => [k, v.length])),
+    causes: Object.fromEntries(Object.entries(causes).map(([k, v]) => [k, v.length])),
+    cause_samples: causeSamples,
+  };
 }
 
 function json(body: unknown, status = 200) {
