@@ -13,9 +13,9 @@ import Anthropic from "https://esm.sh/@anthropic-ai/sdk@0.65.0";
 // Service-role callers only: every call can spend money.
 
 const MODEL = "claude-haiku-5-5";
-const MATCHER_VERSION = "narrative-v3.1-2026-12";
+const MATCHER_VERSION = "narrative-v3.2-2026-12";
 const VERIFY_MODEL = "claude-sonnet-5-5";
-const VERIFIER_VERSION = "narrative-v3.1-verify-2026-12";
+const VERIFIER_VERSION = "narrative-v3.2-verify-2026-12";
 const CLASSIFIER_VERSION = "v2-2026-10-06";
 
 // @ts-ignore Deno.env is available in edge runtime
@@ -39,8 +39,9 @@ How to decide, in order:
 5. Generic wording is not an echo: the answer must name the specific thing the claim names ("good benefits" does not echo a specific benefit).
 6. For every claim, use the claim's label exactly as given (for example "c_1a2b3c4d").
 7. For any verdict except "silent", "quote" is copied word for word from the answer (one sentence or less). For "silent", quote is "".
-8. "reason" is one short line; for "contradicts" or "inaccurate" it names the conflict.
-Return only JSON: {"results":[{"claim":"<label>","verdict":"...","quote":"...","reason":"..."}]}`;
+8. For "echoes" only, "framing" says how the answer presents the claim's point: "positive" (as a strength or benefit), "neutral" (as a plain fact), or "negative" (as a drawback, risk or criticism). Example: claim "flexible hours", answer "flexible hours here mean staff are expected to answer messages at any time" -> echoes, negative. For any other verdict, framing is "".
+9. "reason" is one short line; for "contradicts" or "inaccurate" it names the conflict.
+Return only JSON: {"results":[{"claim":"<label>","verdict":"...","framing":"...","quote":"...","reason":"..."}]}`;
 
 type Claim = { id: string; company_id: string; organization_id: string; claim_text: string; attribute_id: string };
 
@@ -208,9 +209,10 @@ async function collect(batchId: string) {
         if (!quote) { quote = "(no quote returned)"; reason = "[no quote] " + reason; notVerbatim++; }
         else if (!norm(a.text).includes(norm(quote))) { reason = "[quote not verbatim] " + reason; notVerbatim++; }
       }
+      const framing = verdict === "echoes" && ["positive", "neutral", "negative"].includes(x.framing) ? x.framing : null;
       rows.push({
         claim_id: c.id, response_id: r.id, organization_id: c.organization_id,
-        verdict, evidence_quote: quote, reason, matcher_version: MATCHER_VERSION,
+        verdict, framing, evidence_quote: quote, reason, matcher_version: MATCHER_VERSION,
         review_status: verdict === "inaccurate" ? "pending" : "not_needed",
       });
     }
@@ -221,7 +223,7 @@ async function collect(batchId: string) {
     if (error) throw error;
   }
   const tally: Record<string, number> = {};
-  for (const r of rows) tally[r.verdict] = (tally[r.verdict] ?? 0) + 1;
+  for (const r of rows) tally[r.verdict + (r.framing ? ":" + r.framing : "")] = (tally[r.verdict + (r.framing ? ":" + r.framing : "")] ?? 0) + 1;
   return { status: "ended", answers: results.length, errored, parse_fail: parseFail, unknown_label: unknownLabel, unknown_samples: unknownSamples, duplicate, quote_not_verbatim: notVerbatim, rows: rows.length, verdicts: tally };
 }
 
@@ -237,7 +239,13 @@ Verdicts:
 - "silent": the answer does not address the claim's specific point about this employer, or only leaves part of it out, or talks about other companies.
 
 Be strict: agreement in different words is "echoes"; a missing detail is "silent"; a nuance or caveat that can be true alongside the claim is "silent". Use "contradicts" or "inaccurate" only when you can name the exact conflict.
-Return only JSON: {"verdict":"...","quote":"<words copied exactly from the answer, one sentence or less, empty if silent>","conflict":"<one line naming the conflict, or empty>"}`;
+
+For "contradicts" or "inaccurate", also give "cause", the most likely reason for the conflict:
+- "ai_wrong": the answer states a fact that conflicts with the employer's current policy or offer (an outdated or mistaken fact).
+- "true_negative": the answer is plausibly accurate but framed against the employer (a real change, cut or limitation).
+- "people_report": the answer relays what employees or candidates say (reviews, forums, surveys).
+For "echoes", also give "framing": "positive", "neutral" or "negative" (how the answer presents the claim's point). Otherwise leave cause and framing empty.
+Return only JSON: {"verdict":"...","quote":"<words copied exactly from the answer, one sentence or less, empty if silent>","conflict":"<one line naming the conflict, or empty>","cause":"...","framing":"..."}`;
 
 async function pageAll(build: (from: number) => any) {
   const out: any[] = [];
@@ -312,9 +320,11 @@ async function verifyCollect(batchId: string) {
     try { const j = r.text.match(/\{[\s\S]*\}/); v = JSON.parse(j ? j[0] : r.text); } catch { parseFail++; continue; }
     const verdict = ["echoes", "contradicts", "inaccurate", "silent"].includes(v.verdict) ? v.verdict : "silent";
     const quote = verdict === "silent" ? null : (String(v.quote ?? "").trim() || m.evidence_quote || "(no quote returned)");
+    const cause_tag = (verdict === "contradicts" || verdict === "inaccurate") && ["ai_wrong", "true_negative", "people_report"].includes(v.cause) ? v.cause : null;
+    const framing = verdict === "echoes" && ["positive", "neutral", "negative"].includes(v.framing) ? v.framing : null;
     rows.push({
       claim_id: m.claim_id, response_id: m.response_id, organization_id: m.organization_id,
-      verdict, evidence_quote: quote, reason: ("[verified] " + String(v.conflict ?? "")).slice(0, 500),
+      verdict, framing, cause_tag, evidence_quote: quote, reason: ("[verified] " + String(v.conflict ?? "")).slice(0, 500),
       matcher_version: VERIFIER_VERSION, review_status: verdict === "inaccurate" ? "pending" : "not_needed",
     });
   }
@@ -324,7 +334,7 @@ async function verifyCollect(batchId: string) {
     if (error) throw error;
   }
   const tally: Record<string, number> = {};
-  for (const r of rows) tally[r.verdict] = (tally[r.verdict] ?? 0) + 1;
+  for (const r of rows) tally[r.verdict + (r.cause_tag ? ":" + r.cause_tag : "") + (r.framing ? ":" + r.framing : "")] = (tally[r.verdict + (r.cause_tag ? ":" + r.cause_tag : "") + (r.framing ? ":" + r.framing : "")] ?? 0) + 1;
   return { status: "ended", checked: results.length, errored, parse_fail: parseFail, rows: rows.length, verdicts: tally };
 }
 
