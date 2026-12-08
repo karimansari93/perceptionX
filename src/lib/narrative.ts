@@ -135,6 +135,15 @@ export interface NarrativeSummary {
   framing: { positive: number; neutral: number; negative: number; labelled: number };
 }
 
+/** What the Narrative tab shows for one company. */
+export interface NarrativeData {
+  claims: NarrativeClaim[];
+  publishedClaims: number;
+  summary: NarrativeSummary | null;
+  models: string[];
+  period: { from: string; to: string } | null;
+}
+
 const pct = (k: number, n: number) => (n ? (100 * k) / n : 0);
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 

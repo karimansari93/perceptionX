@@ -5,11 +5,15 @@
 // company, with a banner saying so, so the tab can be built and checked on
 // real data. Admins previewing as a member see what the client sees.
 // Figures come from src/lib/narrative.ts, which mirrors the analyst briefs.
+// For demos, admins open ?demo=1 to show Quillmont, a made-up company
+// (src/lib/narrativeDemo.ts), so a demo never shows a client's data.
 import { useMemo, useState } from 'react';
-import { AlertTriangle, BookOpenText, CheckCircle2, Eye, MessageSquareQuote, Target } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { AlertTriangle, BookOpenText, CheckCircle2, Eye, FlaskConical, MessageSquareQuote, Target } from 'lucide-react';
 import { useCompany } from '@/contexts/CompanyContext';
 import { useIsPlatformAdmin } from '@/lib/platformAdmin';
 import { useNarrative, type NarrativeData } from '@/hooks/useNarrative';
+import { DEMO_COMPANY_NAME, buildDemoNarrative } from '@/lib/narrativeDemo';
 import { getAttributeById } from '@/config/attributes';
 import { getLLMDisplayName } from '@/config/llmLogos';
 import LLMLogo from '@/components/LLMLogo';
@@ -75,10 +79,32 @@ export function NarrativeTab() {
   const { isAdmin, loading } = useIsPlatformAdmin();
   const { currentCompany, viewAsMember } = useCompany();
   const live = NARRATIVE_ENABLED || (isAdmin && !viewAsMember);
+  const [params, setParams] = useSearchParams();
+  // The demo company is for PerceptionX admins only, before and after launch.
+  const demo = isAdmin && params.get('demo') === '1';
+  const setDemo = (on: boolean) => {
+    const next = new URLSearchParams(params);
+    if (on) next.set('demo', '1');
+    else next.delete('demo');
+    setParams(next, { replace: true });
+  };
 
   if (loading) return <NarrativeSkeleton />;
+  if (demo) return <NarrativeDemo onExit={() => setDemo(false)} exitTo={currentCompany?.name ?? null} />;
   if (!live) return <NarrativeComingSoon companyName={currentCompany?.name} />;
-  return <NarrativeLive companyId={currentCompany?.id ?? null} companyName={currentCompany?.name ?? 'this company'} preview={!NARRATIVE_ENABLED} />;
+  return (
+    <NarrativeLive
+      companyId={currentCompany?.id ?? null}
+      companyName={currentCompany?.name ?? 'this company'}
+      preview={!NARRATIVE_ENABLED}
+      onShowDemo={isAdmin && !viewAsMember ? () => setDemo(true) : undefined}
+    />
+  );
+}
+
+function NarrativeDemo({ onExit, exitTo }: { onExit: () => void; exitTo: string | null }) {
+  const data = useMemo(() => buildDemoNarrative(), []);
+  return <NarrativeView data={data} companyName={DEMO_COMPANY_NAME} preview={false} demo onExitDemo={onExit} exitTo={exitTo} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -200,7 +226,7 @@ function SegmentTiles({ segments }: { segments: SegmentResult[] }) {
   );
 }
 
-function NarrativeLive({ companyId, companyName, preview }: { companyId: string | null; companyName: string; preview: boolean }) {
+function NarrativeLive({ companyId, companyName, preview, onShowDemo }: { companyId: string | null; companyName: string; preview: boolean; onShowDemo?: () => void }) {
   const { data, isLoading, error } = useNarrative(companyId, true);
   if (isLoading) return <NarrativeSkeleton />;
   if (error) {
@@ -211,11 +237,28 @@ function NarrativeLive({ companyId, companyName, preview }: { companyId: string 
       </div>
     );
   }
-  return <NarrativeView data={data ?? null} companyName={companyName} preview={preview} />;
+  return <NarrativeView data={data ?? null} companyName={companyName} preview={preview} onShowDemo={onShowDemo} />;
 }
 
 /** The live view, given loaded data. Exported for previews and tests. */
-export function NarrativeView({ data, companyName, preview }: { data: NarrativeData | null; companyName: string; preview: boolean }) {
+export function NarrativeView({
+  data,
+  companyName,
+  preview,
+  demo = false,
+  onShowDemo,
+  onExitDemo,
+  exitTo,
+}: {
+  data: NarrativeData | null;
+  companyName: string;
+  preview: boolean;
+  /** Made-up company: label every figure as illustrative. */
+  demo?: boolean;
+  onShowDemo?: () => void;
+  onExitDemo?: () => void;
+  exitTo?: string | null;
+}) {
   const [showAllWrong, setShowAllWrong] = useState(false);
 
   const byTheme = useMemo(() => {
@@ -237,16 +280,42 @@ export function NarrativeView({ data, companyName, preview }: { data: NarrativeD
       .sort((a, b) => themeName(a.theme).localeCompare(themeName(b.theme)));
   }, [data]);
 
-  const banner = preview && (
+  const banner = demo ? (
+    <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-[#DB5E89]/25 bg-[#DB5E89]/[0.06] px-4 py-3 text-[13px] text-[#13274F]">
+      <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-[#DB5E89]" />
+      <p className="flex-1">
+        <span className="font-semibold">Demo company.</span> {companyName} is made up, and every claim, quote and figure
+        on this page is illustrative.
+      </p>
+      {onExitDemo && (
+        <button type="button" onClick={onExitDemo} className="shrink-0 text-[13px] font-medium text-[#13274F] underline underline-offset-2 hover:text-[#DB5E89]">
+          {exitTo ? `Back to ${exitTo}` : 'Leave the demo'}
+        </button>
+      )}
+    </div>
+  ) : preview || onShowDemo ? (
     <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-[#13274F]/15 bg-[#13274F]/[0.04] px-4 py-3 text-[13px] text-[#13274F]">
       <Eye className="mt-0.5 h-4 w-4 shrink-0" />
-      <p>
-        <span className="font-semibold">Admin preview.</span> Only PerceptionX admins can see this view. Clients see
-        Narrative as Coming soon until launch, and after launch they see published claims only
-        {data ? ` (${data.publishedClaims} of ${data.claims.length} published for ${companyName})` : ''}.
+      <p className="flex-1">
+        {preview ? (
+          <>
+            <span className="font-semibold">Admin preview.</span> Only PerceptionX admins can see this view. Clients see
+            Narrative as Coming soon until launch, and after launch they see published claims only
+            {data ? ` (${data.publishedClaims} of ${data.claims.length} published for ${companyName})` : ''}.
+          </>
+        ) : (
+          <>
+            <span className="font-semibold">Admin.</span> For demos, use the made-up company rather than a client.
+          </>
+        )}
       </p>
+      {onShowDemo && (
+        <button type="button" onClick={onShowDemo} className="shrink-0 text-[13px] font-medium text-[#13274F] underline underline-offset-2 hover:text-[#DB5E89]">
+          Show the demo company
+        </button>
+      )}
     </div>
-  );
+  ) : null;
 
   const s = data?.summary;
   if (!data || !s) {
@@ -267,7 +336,8 @@ export function NarrativeView({ data, companyName, preview }: { data: NarrativeD
   }
 
   const models = data.models.map(modelName);
-  const scope = [periodLabel(data.period) && `Answers collected ${periodLabel(data.period)}`, models.length ? listInWords(models) : null].filter(Boolean).join(' · ');
+  // The app header names the selected (real) company, so the demo names its own.
+  const scope = [demo && companyName, periodLabel(data.period) && `Answers collected ${periodLabel(data.period)}`, models.length ? listInWords(models) : null].filter(Boolean).join(' · ');
   const wrong = showAllWrong ? s.wrong : s.wrong.slice(0, 3);
   const borderlineCount = s.claims.filter((c) => c.borderline).length;
 

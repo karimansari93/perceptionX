@@ -165,3 +165,18 @@ describe('helpers', () => {
     expect(alignmentBand(39.9)).toBe('low');
   });
 });
+
+describe('demo company', () => {
+  it('is fixed, made up and shows every status a client could see', async () => {
+    const { buildDemoNarrative, DEMO_COMPANY_NAME } = await import('./narrativeDemo');
+    const a = buildDemoNarrative();
+    const b = buildDemoNarrative();
+    expect(DEMO_COMPANY_NAME).toBe('Quillmont');
+    expect(a.summary?.alignment).toBe(b.summary?.alignment);
+    const statuses = new Set(a.summary?.claims.map((c) => c.status));
+    for (const s of ['Aligned', 'Aligned but negative', 'Gap', 'Contradiction']) expect(statuses.has(s as never)).toBe(true);
+    expect(a.summary?.wrong.length).toBeGreaterThan(0);
+    expect(a.summary?.claims.some((c) => c.borderline)).toBe(true);
+    expect(a.publishedClaims).toBe(a.claims.length);
+  });
+});

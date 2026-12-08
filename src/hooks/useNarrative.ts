@@ -12,8 +12,8 @@ import {
   outcomeOf,
   summarizeNarrative,
   type NarrativeClaim,
+  type NarrativeData,
   type NarrativeResponseMeta,
-  type NarrativeSummary,
   type NarrativeVerdictRow,
 } from '@/lib/narrative';
 
@@ -21,13 +21,7 @@ const db = supabase as any;
 const PAGE = 1000;
 const ID_CHUNK = 150; // keeps each `in (...)` filter well inside URL limits
 
-export interface NarrativeData {
-  claims: NarrativeClaim[];
-  publishedClaims: number;
-  summary: NarrativeSummary | null;
-  models: string[];
-  period: { from: string; to: string } | null;
-}
+export type { NarrativeData } from '@/lib/narrative';
 
 function chunks<T>(xs: T[], size: number): T[][] {
   const out: T[][] = [];
