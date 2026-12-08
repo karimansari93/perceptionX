@@ -22,6 +22,10 @@ import Anthropic from "https://esm.sh/@anthropic-ai/sdk@0.65.0";
 //   "theme_source":"legacy" reads themes stored before classifier versions were
 //   recorded (classifier_version IS NULL) and maps v1 ids to v2 ids with the
 //   legacy map from docs/methodology-v2-prompt-taxonomy.md (section 2.1).
+// Optional on submit, verify_submit and annotate_submit (2026-12-08):
+//   "claim_ids":[...] keeps only those claims, for claims added after a run.
+//   Without it, a re-run would store the existing claims a second time under
+//   the newer matcher version and the final-verdict view would count them twice.
 // Service-role callers only: every call can spend money.
 
 const MODEL = "claude-haiku-5-5";
@@ -99,12 +103,13 @@ async function loadClaims(companyIds: string[]): Promise<Claim[]> {
 }
 
 const label = (c: Claim) => "c_" + c.id.slice(0, 8);
+const onlyClaims = (p: any, cs: Claim[]) => (Array.isArray(p.claim_ids) ? cs.filter((c) => p.claim_ids.includes(c.id)) : cs);
 
 async function submit(p: any) {
   const { company_ids, location_contexts, start, end } = p;
   const legacy = p.theme_source === "legacy";
   const models: string[] | null = Array.isArray(p.ai_models) ? p.ai_models : null;
-  const claims = await loadClaims(company_ids);
+  const claims = onlyClaims(p, await loadClaims(company_ids));
   const named = (location_contexts as (string | null)[]).filter((l): l is string => l !== null);
   const withNull = (location_contexts as (string | null)[]).includes(null);
 
@@ -305,6 +310,7 @@ async function verifySubmit(p: any) {
   // Optional: named answers only, and/or only pairs the verifier has not seen
   // (top-ups after a re-score or a late theming run; never re-checks a pair).
   if (Array.isArray(p.response_ids)) { const only = new Set(p.response_ids); rows = rows.filter((r: any) => only.has(r.response_id)); }
+  if (Array.isArray(p.claim_ids)) { const only = new Set(p.claim_ids); rows = rows.filter((r: any) => only.has(r.claim_id)); }
   if (p.only_unverified === true) {
     const done = new Set((await pageAll(() => supabase.from("narrative_claim_matches").select("claim_id, response_id")
       .eq("matcher_version", verifyOf(base)).order("id"))).map((r: any) => r.claim_id + "|" + r.response_id));
@@ -446,7 +452,7 @@ async function finalRows(base: string, claimIds: string[], responseIds?: string[
 async function annotateSubmit(p: any) {
   const base = p.matcher_version;
   if (!base || base.includes("-verify-")) throw new Error("matcher_version (base) required");
-  const claims = await loadClaims(p.company_ids);
+  const claims = onlyClaims(p, await loadClaims(p.company_ids));
   const claimById = new Map(claims.map((c) => [c.id, c]));
   // Optional top-up: named answers only, and/or only rows still missing a
   // framing or cause tag (rows a re-score or a late theming run added).
