@@ -34,23 +34,51 @@ Shared scope for every query: the client's companies (data-model scoping), `loca
 
 It must return a verbatim quote for anything but `silent`. Every `inaccurate` starts as `pending` and only reaches a client after we confirm it.
 
-**Narrative alignment % (headline).** Of the answers relevant to at least one active claim, the share with at least one `echoes` verdict.
+**Narrative alignment % (headline, by theme; from 8 December 2026, pending Karim's sign-off).** Claims are grouped by the theme they sit on (`narrative_claims.attribute_id`). For each theme the employer makes at least one active claim on, theme alignment = the share of that theme's relevant answers that repeat at least one of the employer's claims on the theme. The headline is the plain average of theme alignment across those themes, each theme counting once however many claims or answers it has. Themes with no claim are listed in the brief with their share of answers and sentiment, never scored. Splits (assistant, function, business) use the same average inside each cell; a theme with fewer than 30 answers in a cell is flagged.
+
+Why: under the single pool, a theme with many claims (Ford's 5 compensation claims, Netflix's 5 culture claims) gives an answer more chances to repeat something and so weighs more in the headline. By theme, each claimed theme counts once and individual claims are still scored one by one.
 
 ```sql
--- per period; add ai_model / job_function_context to group by for the strips
-select round(100.0 * count(*) filter (where echoed) / nullif(count(*),0), 1) as narrative_alignment_pct
-from (
-  select m.response_id, bool_or(m.verdict = 'echoes') as echoed
-  from narrative_claim_matches m
-  join narrative_claims c on c.id = m.claim_id and c.is_active
-  join prompt_responses pr on pr.id = m.response_id
+-- per period; add pr.ai_model / cp.job_function_context to the grouping for the splits
+with f as (
+  select c.attribute_id as theme, f.response_id,
+         (case when f.final_verdict = 'inaccurate' and f.review_status = 'rejected' then 'silent'
+               else f.final_verdict end) = 'echoes' as echoed
+  from narrative_claim_final f
+  join narrative_claims c on c.id = f.claim_id and c.is_active
   where c.company_id = any(:company_ids)
-    and pr.created_at >= :start and pr.created_at < :end
-    and m.matcher_version = :matcher_version
-    and m.review_status <> 'rejected'
-  group by m.response_id
+    and f.matcher_version = any(:matcher_versions)   -- narrative-v3.1-2026-12 and narrative-v3.2-2026-12 read together
+), per_answer as (
+  select theme, response_id, bool_or(echoed) as echoed from f group by 1, 2
+), per_theme as (
+  select theme, count(*) as answers,
+         100.0 * count(*) filter (where echoed) / count(*) as theme_alignment_pct
+  from per_answer group by 1
+)
+select round(avg(theme_alignment_pct), 1) as narrative_alignment_pct,
+       count(*) as claimed_themes, min(answers) as smallest_theme_base
+from per_theme;
+```
+
+**Breadth check (by theme).** The same average with the employer's most repeated claim's echoes removed, theme bases unchanged. A theme whose only claim is that claim drops to 0%.
+
+**Single-pool alignment % (the headline until 7 December 2026; shown for comparison only).** Of the answers relevant to at least one active claim, the share with at least one `echoes` verdict.
+
+```sql
+select round(100.0 * count(*) filter (where echoed) / nullif(count(*),0), 1) as single_pool_alignment_pct
+from (
+  select f.response_id,
+         bool_or((case when f.final_verdict = 'inaccurate' and f.review_status = 'rejected' then 'silent'
+                       else f.final_verdict end) = 'echoes') as echoed
+  from narrative_claim_final f
+  join narrative_claims c on c.id = f.claim_id and c.is_active
+  where c.company_id = any(:company_ids)
+    and f.matcher_version = any(:matcher_versions)
+  group by f.response_id
 ) a;
 ```
+
+**Claim test (from 8 December 2026).** Only lines that pass the three-part test in `claim-test.md` are scored. Lines that fail are listed as "Messaging not scored" in the brief and retired with `is_active = false` if already loaded.
 
 **Claim status (one per claim per period).** Proposed rule, thresholds are Karim's call:
 
@@ -118,3 +146,8 @@ Load: reads only US answers in the October window. It writes only to the two new
 | 2026-12-07 | Matching for the newly themed answers | `narrative-match` v3.2, `response_ids` filter, batch `msgbatch_015q6Hz5tHNLQEnoviCmu9Y9`: 33 requests, 96 checks, 29 echoes, no conflicts. Stored as `narrative-v3.2-2026-12`; metrics read v3.1 and v3.2 base rows together (no pair under both). Framing top-up for restored and new repeats `msgbatch_01T9TodoRfCN1M4X2D5zwc2j` (199 requests). |
 | 2026-12-07 | Refreshed figures (US, Oct 2026) | Narrative alignment: Ford 59.5%, Netflix 82.3%, CSL 43.4% (excluding Seqirus). No status changes. 7 borderline claims (Wilson 95% range crosses 20%) marked in briefs and previews (`build_sample.py` takes an optional `borderline` flag). Unlabelled framing about 1%. One new Inaccurate (Netflix no-bonus claim) found; Karim rejected it the same day (next row). AI spend today: pennies; total for the test within the $5 approval. |
 | 2026-12-07 | Netflix Inaccurate rejected; stuck theme items closed (Karim) | Backups `backup_20261207b_narrative_inaccurate_netflix` (1 row) and `backup_20261207_theme_batch_stuck_live` (2 rows). The no-bonus Inaccurate set to rejected (it relays self-reported pay data); no verified Inaccurate is pending. Two `live` Ford Business Solutions items in `theme_batch_items` marked failed: their answers no longer exist, so every retry by `theme-batch-tick` hit a foreign-key error. No figure changes except the Netflix no-bonus claim's contradicted cell, now 0%. |
+| 2026-12-08 | Claim test adopted (Karim) | Three-part test (says something about working there; AI could repeat or contradict it; the employer's own choice). Written up in `docs/employer-narrative/claim-test.md`; failing lines go to a "Messaging not scored" list. Scan prompt wording and the rejected-line log for the 2027 scans are in the same file. Schema for `claim_type` and rejected lines proposed in `schema-proposal-claim-type.md`, not applied. |
+| 2026-12-08 | Two Ford claims retired (Karim approved in-session) | Backup `backup_20261208_narrative_ford_retired_claims` (2 rows). "Apply even if you don't tick every box" (call to action) and "Pay ranges published in job ads" (legal requirement in many US states) set `is_active = false`; nothing deleted, their matches kept. Ford now has 15 active claims. Verified: 15 active, the 2 rows inactive, match rows unchanged. |
+| 2026-12-08 | Headline by theme (pending Karim's sign-off) | Narrative alignment by theme: Ford 49.9%, Netflix 60.5%, CSL 31.1% (excluding Seqirus). Single-pool on the same claims, for comparison: Ford 70.5%, Netflix 82.3%, CSL 43.4%. Ford with all 17 claims by theme: 44.7%, so the retirement adds 5.2 points by theme against 11.0 on the single pool. Theme sections (themes, sentiment, peers) unchanged by the retirement. |
+| 2026-12-08 | Claim-test what-ifs (no writes; Karim kept all three) | Netflix "Where creativity meets cutting-edge technology": without it 60.6% by theme, 81.0% single-pool; kept (a boast about what working there is like counts as a value). Netflix "Inclusion is a core Netflix value": without it 58.1% / 81.0%; kept. CSL "Innovation drives the work day in and day out": without it 30.6% / 40.0%; kept. No claims retired for Netflix or CSL. Figures in each brief's data flag 7. |
+| 2026-12-08 | "In ads" corrections | Ford employee resource groups claim: the share in ads counted the equal opportunity line; corrected to 84% (`claims.py` pattern narrowed to "employee resource groups"). Ford collaborative culture (59%) is inflated by "collaborate" in job duties, about 13% on a strict match; flagged in the brief, not changed. Ad snapshots are files, not Supabase rows; table proposed in `schema-proposal-claim-type.md`. |
