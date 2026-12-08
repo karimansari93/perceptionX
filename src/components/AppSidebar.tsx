@@ -1,5 +1,8 @@
-import { BarChart3, MessageSquare, TrendingUp, HelpCircle, CheckCircle2, ActivitySquare, Globe, Users, Lightbulb, Download, Compass, UserPlus, Search, Sparkles, Plug, ListChecks } from "lucide-react";
+import { BarChart3, MessageSquare, TrendingUp, HelpCircle, CheckCircle2, ActivitySquare, Globe, Users, Lightbulb, Download, Compass, UserPlus, Search, Sparkles, Plug, ListChecks, BookOpenText } from "lucide-react";
 import { ASK_AI_ENABLED } from "@/lib/askAi";
+import { NARRATIVE_ENABLED } from "@/lib/narrative";
+import { useIsPlatformAdmin } from "@/lib/platformAdmin";
+import { useCompany } from "@/contexts/CompanyContext";
 import {
   Sidebar,
   SidebarContent,
@@ -32,6 +35,8 @@ interface NavigationItem {
   icon: any;
   section: string;
   comingSoon?: boolean;
+  /** Coming soon, but still opens a teaser page instead of being locked. */
+  teaser?: boolean;
   group: string;
   route?: string;
 }
@@ -49,6 +54,10 @@ const navigationGroups: NavigationGroup[] = [
       { title: "Sources", icon: Globe, section: "sources", group: "dashboard", route: "/dashboard/sources" },
       { title: "Competitors", icon: Users, section: "competitors", group: "dashboard", route: "/dashboard/competitors" },
       { title: "Themes", icon: Lightbulb, section: "thematic", group: "dashboard", route: "/dashboard/themes" },
+      // Employer Narrative launches in early 2027: until VITE_NARRATIVE_ENABLED
+      // is on, clients see it as Coming soon (a teaser page) and PerceptionX
+      // admins get the live preview. See src/lib/narrative.ts.
+      { title: "Narrative", icon: BookOpenText, section: "narrative", group: "dashboard", route: "/dashboard/narrative", teaser: true },
       { title: "Actions", icon: ListChecks, section: "actions", group: "dashboard", route: "/dashboard/actions" },
     ]
   },
@@ -89,6 +98,13 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
   // (ProfileSetupGate runs first, so brand-new accounts never see it), and
   // again from the "Set up AI integrations" card, straight on the form.
   const { user } = useAuth();
+  const { isAdmin: platformAdmin } = useIsPlatformAdmin();
+  const { viewAsMember } = useCompany();
+  const narrativeLive = NARRATIVE_ENABLED || (platformAdmin && !viewAsMember);
+  const groups: NavigationGroup[] = navigationGroups.map(g => ({
+    ...g,
+    items: g.items.map(item => item.section === 'narrative' ? { ...item, comingSoon: !narrativeLive } : item),
+  }));
   const { unseen: announcementUnseen, markSeen: markAnnouncementSeen } = useAnnouncement(user);
   const [whatsNew, setWhatsNew] = useState<{ open: boolean; step: AnnouncementStep }>({ open: false, step: 'intro' });
   useEffect(() => {
@@ -98,7 +114,8 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
 
   const handleSectionClick = (item: NavigationItem) => {
     // Coming-soon items are locked — keep the entry visible but disable navigation
-    if (item.comingSoon) return;
+    // (a teaser item still opens its Coming soon page).
+    if (item.comingSoon && !item.teaser) return;
     // All items now have unique routes, so always navigate
     if (item.route) {
       navigate(item.route);
@@ -123,7 +140,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
   // Zoom's), so the dashboard gets the width; search lives in the top bar.
   // Phones keep the full sidebar, opened as a sheet from the header.
   if (!isMobile) {
-    const railItem = (key: string, label: string, Icon: typeof Search, onClick: () => void, opts: { active?: boolean; tour?: string; muted?: boolean } = {}) => (
+    const railItem = (key: string, label: string, Icon: typeof Search, onClick: () => void, opts: { active?: boolean; tour?: string; muted?: boolean; soon?: boolean } = {}) => (
       <button
         key={key}
         type="button"
@@ -131,13 +148,16 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
         data-tour={opts.tour}
         aria-current={opts.active ? 'page' : undefined}
         className={cn(
-          'flex w-[70px] flex-col items-center gap-1 rounded-xl px-0 py-1.5 text-[10px] tracking-[-0.01em] leading-tight transition-colors [@media(max-height:700px)]:py-1',
+          'relative flex w-[70px] flex-col items-center gap-1 rounded-xl px-0 py-1.5 text-[10px] tracking-[-0.01em] leading-tight transition-colors [@media(max-height:700px)]:py-1',
           opts.active ? 'bg-[#13274F]/[0.09] font-semibold text-[#13274F]' : 'text-gray-500 hover:bg-gray-200/60 hover:text-[#13274F]',
           opts.muted && 'cursor-not-allowed opacity-60'
         )}
       >
         <Icon className="h-[18px] w-[18px]" strokeWidth={opts.active ? 2.25 : 1.75} />
         <span className="w-full truncate text-center">{label}</span>
+        {opts.soon && (
+          <span className="absolute right-1 top-0.5 rounded-full bg-pink px-1 py-px text-[7px] font-semibold uppercase leading-none tracking-wide text-white">Soon</span>
+        )}
       </button>
     );
     return (
@@ -149,7 +169,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
             <img alt="PerceptionX" className="h-7 w-7 object-contain" src="/logos/perceptionx-small.png" />
           </div>
           <nav className="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto pt-3">
-            {navigationGroups.map((group, i) => (
+            {groups.map((group, i) => (
               <div key={group.title} className="flex w-full flex-col items-center gap-1">
                 {i > 0 && <div className="my-1 h-px w-8 bg-gray-200" />}
                 {group.items.map(item => railItem(
@@ -157,7 +177,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
                   item.title,
                   item.icon,
                   () => handleSectionClick(item),
-                  { active: activeSection === item.section, muted: item.comingSoon },
+                  { active: activeSection === item.section, muted: item.comingSoon && !item.teaser, soon: item.comingSoon },
                 ))}
               </div>
             ))}
@@ -204,7 +224,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
               </button>
             </div>
           )}
-          {navigationGroups.map((group, groupIndex) => (
+          {groups.map((group, groupIndex) => (
             <SidebarGroup key={group.title} className="py-1">
               <SidebarGroupContent>
                 <div className="px-3 pt-1 pb-1.5">
@@ -220,8 +240,8 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
                       <SidebarMenuButton
                         isActive={activeSection === item.section}
                         onClick={() => handleSectionClick(item)}
-                        aria-disabled={item.comingSoon || undefined}
-                        className={`w-full justify-start relative [@media(max-height:740px)]:py-1.5 ${item.comingSoon ? "cursor-not-allowed opacity-60 hover:bg-transparent" : ""}`}
+                        aria-disabled={(item.comingSoon && !item.teaser) || undefined}
+                        className={`w-full justify-start relative [@media(max-height:740px)]:py-1.5 ${item.comingSoon && !item.teaser ? "cursor-not-allowed opacity-60 hover:bg-transparent" : ""}`}
                       >
                         <item.icon className="h-4 w-4" />
                         <span className="text-sm">{item.title}</span>

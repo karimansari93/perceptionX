@@ -305,6 +305,12 @@ const App = () => (
                       <Dashboard defaultGroup="dashboard" defaultSection="thematic" />
                     </SidebarProvider>                </ProtectedRoute>
               } />
+              <Route path="/dashboard/narrative" element={
+                <ProtectedRoute>
+                    <SidebarProvider>
+                      <Dashboard defaultGroup="dashboard" defaultSection="narrative" />
+                    </SidebarProvider>                </ProtectedRoute>
+              } />
               <Route path="/dashboard/actions" element={
                 <ProtectedRoute>
                     <SidebarProvider>
