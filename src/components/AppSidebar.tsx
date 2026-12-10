@@ -26,7 +26,7 @@ import { WhatsNewModal } from '@/components/announcement/WhatsNewModal';
 import { useAnnouncement } from '@/hooks/useAnnouncement';
 import { useAuth } from '@/contexts/AuthContext';
 import type { AnnouncementStep } from '@/lib/announcements';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { SEARCH_SHORTCUT } from '@/lib/searchShortcut';
 
@@ -148,7 +148,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
         data-tour={opts.tour}
         aria-current={opts.active ? 'page' : undefined}
         className={cn(
-          'relative flex w-[70px] flex-col items-center gap-1 rounded-xl px-0 py-1.5 text-[10px] tracking-[-0.01em] leading-tight transition-colors [@media(max-height:760px)]:gap-0.5 [@media(max-height:760px)]:py-0.5',
+          'relative flex h-[46px] min-h-[36px] w-[70px] shrink flex-col items-center justify-center gap-1 rounded-xl px-0 text-[10px] tracking-[-0.01em] leading-tight transition-colors',
           opts.active ? 'bg-[#13274F]/[0.09] font-semibold text-[#13274F]' : 'text-gray-500 hover:bg-gray-200/60 hover:text-[#13274F]',
           opts.muted && 'cursor-not-allowed opacity-60'
         )}
@@ -168,12 +168,15 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
           <div className="box-content flex h-16 w-full flex-none items-center justify-center border-b border-gray-200/50">
             <img alt="PerceptionX" className="h-7 w-7 object-contain" src="/logos/perceptionx-small.png" />
           </div>
-          {/* Short laptop screens (1366x768, 1280x720) tighten the spacing so
-              every item, the profile menu included, fits without scrolling. */}
-          <nav className="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto pt-3 [@media(max-height:760px)]:gap-0.5 [@media(max-height:760px)]:pt-2">
+          {/* One column, so the rail uses the height it has: every item is
+              46px tall and, when the screen is short, all items give up the
+              same share of that, down to 36px (the gaps halve below 640px, for
+              1280x720 laptops). The spacer takes any spare height above
+              Connect AI. Only below about 600px does it scroll. */}
+          <nav className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto pt-3 [@media(max-height:640px)]:gap-0.5">
             {groups.map((group, i) => (
-              <div key={group.title} className="flex w-full flex-col items-center gap-1 [@media(max-height:760px)]:gap-0.5">
-                {i > 0 && <div className="my-1 h-px w-8 bg-gray-200 [@media(max-height:760px)]:my-0.5" />}
+              <Fragment key={group.title}>
+                {i > 0 && <div className="my-1 h-px w-8 flex-none bg-gray-200" />}
                 {group.items.map(item => railItem(
                   item.section,
                   item.title,
@@ -181,15 +184,14 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
                   () => handleSectionClick(item),
                   { active: activeSection === item.section, muted: item.comingSoon && !item.teaser, soon: item.comingSoon },
                 ))}
-              </div>
+              </Fragment>
             ))}
-          </nav>
-          <div className="flex w-full flex-col items-center gap-1 pt-2 [@media(max-height:760px)]:gap-0.5 [@media(max-height:760px)]:pt-1">
+            <div aria-hidden className="flex-1" />
             {ASK_AI_ENABLED && railItem('integrations', 'Connect AI', Plug, () => setWhatsNew({ open: true, step: 'form' }))}
             {railItem('tour', 'Tour', Compass, startWalkthrough)}
             {superAdminOrgs.length > 0 && railItem('invite', 'Invite', UserPlus, () => setInviteModalOpen(true))}
-            <div className="mt-1"><UserMenu compact /></div>
-          </div>
+            <div className="mt-1 flex-none"><UserMenu compact /></div>
+          </nav>
         </aside>
         {modals}
       </>

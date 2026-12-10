@@ -533,6 +533,11 @@ const DashboardContent = ({ defaultGroup, defaultSection }: DashboardProps = {})
         setActiveSection('thematic');
       } else if (path === '/dashboard/actions') {
         setActiveSection('actions');
+      } else if (path === '/dashboard/narrative') {
+        // Every /dashboard/* route reuses this mounted Dashboard, so its
+        // defaultSection prop is read only on a fresh load: a click from
+        // another tab reaches Narrative through this line.
+        setActiveSection('narrative');
       }
     } else if (path.startsWith('/monitor')) {
       setActiveGroup('monitor');
