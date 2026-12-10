@@ -53,8 +53,3 @@ export const COUNTRY_NAMES: Record<string, string> = {
   TR: "Turkey",
   RU: "Russia",
 };
-
-export function marketNameFromLocation(location: string | null | undefined): string | null {
-  if (!location || location === "GLOBAL") return null;
-  return COUNTRY_NAMES[location] ?? location;
-}

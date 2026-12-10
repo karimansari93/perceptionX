@@ -3,7 +3,7 @@
 // competitor names.
 //
 // Replaces the old comma-split + hardcoded-exclusion-set pattern that lived
-// in CompetitorsTab / competitorUtils / discoveryStats. Rules (matching the
+// in CompetitorsTab / competitorUtils. Rules (matching the
 // SQL side — _refresh_cm_competitors and trg_competitor_themes_prepare):
 //   * NULL / empty / placeholder tokens ('None', 'N/A', …) are excluded
 //   * the measured company is self-excluded by WORD-BOUNDARY match, so
