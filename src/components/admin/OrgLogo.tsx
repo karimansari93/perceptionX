@@ -3,9 +3,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { getFavicon } from '@/utils/citationUtils';
 
 // Where each client's mark comes from, best first:
-//   1. The logo uploaded in Activate branding
-//   2. The logo domain set in Activate branding
-//   3. organizations.logo_url
+//   1. The logo uploaded in the org's Brand tab (organization_brand)
+//   2. The logo website set in the Brand tab
+//   3. organizations.logo_url (older field; carried into organization_brand)
 //   4. The org's own domains (company_owned_domains, corporate first)
 //   5. A company website shared by most of the org's companies (so a demo
 //      org full of unrelated brands doesn't borrow one of theirs)
@@ -41,7 +41,7 @@ export const useOrgLogos = (orgs: { id: string; logo_url?: string | null }[]) =>
     (async () => {
       const [branding, links, owned] = await Promise.all([
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (supabase as any).from('activate_branding').select('org_id, logo_url, logo_domain'),
+        (supabase as any).from('organization_brand').select('org_id, logo_url, logo_domain'),
         supabase
           .from('organization_companies')
           .select('organization_id, company_id, companies(website)')

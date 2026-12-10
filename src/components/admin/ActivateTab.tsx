@@ -50,6 +50,7 @@ import {
   setActivateLinkEnabled,
   uploadActivateAsset,
 } from '@/lib/activate/api';
+import { OrgBrand, getOrgBrand } from '@/lib/brand';
 
 interface OrgOption {
   id: string;
@@ -72,6 +73,7 @@ export const ActivateTab = ({ organizationId }: ActivateTabProps = {}) => {
   const [orgs, setOrgs] = useState<OrgOption[]>([]);
   const [orgId, setOrgId] = useState<string>(organizationId ?? '');
   const [branding, setBranding] = useState<ActivateBrandingRow | null>(null);
+  const [brand, setBrand] = useState<OrgBrand | null>(null);
   const [links, setLinks] = useState<ActivateLink[]>([]);
   const [stats, setStats] = useState<Record<string, ActivateLinkStats>>({});
   const [routes, setRoutes] = useState<ActivateAdminRoute[]>([]);
@@ -92,9 +94,10 @@ export const ActivateTab = ({ organizationId }: ActivateTabProps = {}) => {
     if (!orgId) return;
     setLoading(true);
     try {
-      const [orgBranding, orgLinks, orgStats, orgRoutes, entityRows] =
+      const [orgBranding, orgBrand, orgLinks, orgStats, orgRoutes, entityRows] =
         await Promise.all([
           getActivateBranding(orgId),
+          getOrgBrand(orgId),
           listActivateLinks(orgId),
           getActivateLinkStats(orgId),
           listActivateRoutes(orgId),
@@ -104,6 +107,7 @@ export const ActivateTab = ({ organizationId }: ActivateTabProps = {}) => {
             .eq('organization_id', orgId),
         ]);
       setBranding(orgBranding);
+      setBrand(orgBrand);
       setLinks(orgLinks);
       setStats(Object.fromEntries(orgStats.map((s) => [s.link_id, s])));
       setRoutes(orgRoutes);
@@ -193,6 +197,7 @@ export const ActivateTab = ({ organizationId }: ActivateTabProps = {}) => {
             orgId={orgId}
             orgName={orgs.find((o) => o.id === orgId)?.name ?? ''}
             branding={branding}
+            brand={brand}
             onSaved={refresh}
           />
 
@@ -258,19 +263,22 @@ export const ActivateTab = ({ organizationId }: ActivateTabProps = {}) => {
 };
 
 /**
- * Per-client look of the recipient page. The whole page derives from the two
- * color tokens + the logo domain, so this is the entire design surface —
- * changes are live on every open link as soon as they're saved.
+ * What is Amplify's own on the recipient page: display name, tagline, blurb,
+ * banner, hero photo and link subdomain. Logo, colours and fonts are the
+ * organization's brand (Brand tab). Changes are live on every open link as
+ * soon as they're saved.
  */
 function BrandingCard({
   orgId,
   orgName,
   branding,
+  brand,
   onSaved,
 }: {
   orgId: string;
   orgName: string;
   branding: ActivateBrandingRow | null;
+  brand: OrgBrand | null;
   onSaved: () => void;
 }) {
   const empty: ActivateBrandingRow = {
@@ -278,16 +286,11 @@ function BrandingCard({
     display_name: orgName,
     tagline: null,
     blurb: null,
-    logo_url: null,
-    logo_domain: null,
     banner_url: null,
-    heading_font: null,
-    body_font: null,
-    heading_font_url: null,
-    body_font_url: null,
-    primary_color: '#13274F',
-    accent_color: '#DB5E89',
   };
+  // The page canvas comes from the org brand (same defaults as the link functions).
+  const primary = brand?.primary_color ?? '#13274F';
+  const accent = brand?.accent_color ?? '#F59E0B';
   const [form, setForm] = useState<ActivateBrandingRow>(branding ?? empty);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<ActivateAssetKind | null>(null);
@@ -300,7 +303,6 @@ function BrandingCard({
   }, [branding, orgId]);
 
   const set = (patch: Partial<ActivateBrandingRow>) => setForm((f) => ({ ...f, ...patch }));
-  const validHex = (v: string) => /^#[0-9a-fA-F]{6}$/.test(v);
 
   /** Upload straight to storage and drop the public URL into the form. */
   const upload = async (kind: ActivateAssetKind, file: File | undefined) => {
@@ -309,11 +311,7 @@ function BrandingCard({
     try {
       const url = await uploadActivateAsset(orgId, kind, file);
       const patch: Partial<ActivateBrandingRow> =
-        kind === 'logo' ? { logo_url: url }
-        : kind === 'banner' ? { banner_url: url }
-        : kind === 'hero' ? { hero_image_url: url }
-        : kind === 'heading-font' ? { heading_font_url: url }
-        : { body_font_url: url };
+        kind === 'banner' ? { banner_url: url } : { hero_image_url: url };
       set(patch);
       toast.success('Uploaded. Press Save to put it on the link.');
     } catch (e) {
@@ -328,17 +326,13 @@ function BrandingCard({
       toast.error('Display name is required');
       return;
     }
-    if (!validHex(form.primary_color) || !validHex(form.accent_color)) {
-      toast.error('Colors must be 6-digit hex values like #003D6B');
-      return;
-    }
     setSaving(true);
     try {
       await saveActivateBranding({ ...form, display_name: form.display_name.trim() });
-      toast.success('Branding saved — live on every open link');
+      toast.success('Saved. Live on every open link.');
       onSaved();
     } catch {
-      toast.error('Could not save branding');
+      toast.error('Could not save the Amplify page');
     } finally {
       setSaving(false);
     }
@@ -355,17 +349,17 @@ function BrandingCard({
           <span
             className="flex h-10 w-16 items-center justify-center rounded-md text-xs font-bold text-white"
             style={{
-              background: `radial-gradient(120% 120% at 15% 0%, ${form.accent_color}, transparent 65%), ${form.primary_color}`,
+              background: `radial-gradient(120% 120% at 15% 0%, ${accent}, transparent 65%), ${primary}`,
             }}
           >
             {form.display_name.charAt(0)}
           </span>
           <div>
-            <p className="text-sm font-semibold">Branding</p>
+            <p className="text-sm font-semibold">Amplify page</p>
             <p className="text-xs text-muted-foreground">
               {form.display_name}
-              {form.tagline ? ` · ${form.tagline}` : ''} — the page derives everything from these
-              tokens
+              {form.tagline ? ` · ${form.tagline}` : ''}. Logo, colours and fonts come from the
+              Brand tab.
             </p>
           </div>
         </div>
@@ -374,54 +368,13 @@ function BrandingCard({
 
       {open && (
         <div className="space-y-3 border-t p-4">
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="b-name">Display name</Label>
-              <Input
-                id="b-name"
-                value={form.display_name}
-                onChange={(e) => set({ display_name: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="b-logo">Company logo</Label>
-              <div className="flex items-center gap-2">
-                {form.logo_url && (
-                  <img
-                    src={form.logo_url}
-                    alt=""
-                    className="h-9 w-9 shrink-0 rounded-md border bg-white object-contain p-0.5"
-                  />
-                )}
-                <Input
-                  id="b-logo"
-                  type="file"
-                  accept="image/*"
-                  disabled={uploading === 'logo'}
-                  onChange={(e) => upload('logo', e.target.files?.[0])}
-                  className="cursor-pointer file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs"
-                />
-                {form.logo_url && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => set({ logo_url: null })}
-                    title="Remove logo"
-                  >
-                    <Trash2 className="h-4 w-4 text-muted-foreground" />
-                  </Button>
-                )}
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                {uploading === 'logo'
-                  ? 'Uploading…'
-                  : form.logo_url
-                    ? 'Uploaded logo is used on the page.'
-                    : form.logo_domain
-                      ? `No upload yet — falling back to the logo.dev lookup for ${form.logo_domain}.`
-                      : 'No logo — the page shows the company initials.'}
-              </p>
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="b-name">Display name</Label>
+            <Input
+              id="b-name"
+              value={form.display_name}
+              onChange={(e) => set({ display_name: e.target.value })}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="b-subdomain">Link subdomain</Label>
@@ -481,7 +434,7 @@ function BrandingCard({
             {form.hero_image_url ? (
               <div
                 className="relative h-28 overflow-hidden rounded-lg border"
-                style={{ background: form.primary_color }}
+                style={{ background: primary }}
               >
                 {/* Same treatment as the page: greyscale photo, brand colour through it. */}
                 <img
@@ -493,7 +446,7 @@ function BrandingCard({
                 <div
                   className="absolute inset-0"
                   style={{
-                    background: `linear-gradient(to bottom, transparent 35%, ${form.primary_color})`,
+                    background: `linear-gradient(to bottom, transparent 35%, ${primary})`,
                   }}
                 />
                 <p className="absolute bottom-1.5 w-full text-center text-[11px] text-white/80">
@@ -557,105 +510,9 @@ function BrandingCard({
               placeholder="Two questions, and we'll show you…"
             />
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {(
-              [
-                ['heading_font', 'heading-font', 'heading_font_url', 'Heading font', 'Where are you based?', 700],
-                ['body_font', 'body-font', 'body_font_url', 'Body font', 'Two questions, and we\'ll show you where to share.', 400],
-              ] as const
-            ).map(([nameKey, kind, urlKey, label, sample, weight]) => (
-              <div key={nameKey} className="space-y-1.5">
-                <Label htmlFor={`b-${nameKey}`}>{label}</Label>
-                {form[urlKey] ? (
-                  <div className="rounded-lg border bg-muted/30 p-3">
-                    {/* Live preview straight from the uploaded file: if the sample
-                        text looks right here, it will look right on the link. */}
-                    <style>{`@font-face{font-family:'amp-preview-${kind}';src:url('${form[urlKey]}');font-weight:100 900;}`}</style>
-                    <p
-                      className="text-lg leading-snug"
-                      style={{ fontFamily: `'amp-preview-${kind}', sans-serif`, fontWeight: weight }}
-                    >
-                      {sample}
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[11px] text-muted-foreground">
-                        Your uploaded font. Save to put it on the link.
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => set({ [urlKey]: null } as Partial<ActivateBrandingRow>)}
-                        title="Remove this font"
-                      >
-                        <Trash2 className="h-4 w-4 text-muted-foreground" />
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <Input
-                      id={`b-${nameKey}`}
-                      type="file"
-                      accept=".woff2,.woff,.ttf,.otf"
-                      disabled={uploading === kind}
-                      onChange={(e) => upload(kind, e.target.files?.[0])}
-                      className="cursor-pointer file:mr-2 file:cursor-pointer file:rounded file:border-0 file:bg-muted file:px-2 file:py-1 file:text-xs"
-                    />
-                    <Input
-                      aria-label={`${label}: or a Google Fonts name`}
-                      value={form[nameKey] ?? ''}
-                      onChange={(e) =>
-                        set({ [nameKey]: e.target.value || null } as Partial<ActivateBrandingRow>)
-                      }
-                      placeholder="Or type a Google Fonts name, e.g. Inter"
-                    />
-                    <p className="text-[11px] text-muted-foreground">
-                      {uploading === kind ? 'Uploading…' : 'Blank uses the PerceptionX default.'}
-                    </p>
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Font files (WOFF2, WOFF, TTF, OTF) are served from a public address, so check the
-            client's licence allows that.
-          </p>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {(
-              [
-                ['primary_color', 'Primary color (canvas)'],
-                ['accent_color', 'Accent color (gradient + chips)'],
-              ] as const
-            ).map(([key, label]) => (
-              <div key={key} className="space-y-1.5">
-                <Label htmlFor={`b-${key}`}>{label}</Label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    aria-label={`${label} picker`}
-                    value={validHex(form[key]) ? form[key] : '#000000'}
-                    onChange={(e) => set({ [key]: e.target.value } as Partial<ActivateBrandingRow>)}
-                    className="h-9 w-12 cursor-pointer rounded border bg-transparent p-0.5"
-                  />
-                  <Input
-                    id={`b-${key}`}
-                    value={form[key]}
-                    onChange={(e) => set({ [key]: e.target.value } as Partial<ActivateBrandingRow>)}
-                    className="font-mono"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Text on the canvas auto-flips between white and navy for contrast, so any pair of
-            colors stays readable. Save, then reload an open Amplify link to see it.
-          </p>
           <div className="flex justify-end">
             <Button size="sm" onClick={save} disabled={saving}>
-              Save branding
+              Save Amplify page
             </Button>
           </div>
         </div>

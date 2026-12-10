@@ -15,7 +15,7 @@ import { brandOf, useCompany, type Company } from '@/contexts/CompanyContext';
 import { Building2, Check, ChevronDown, Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
-import { Favicon } from '@/components/ui/favicon';
+import { CompanyMark, markFor, useOrgBrandLogos } from './CompanyMark';
 import { getCountryFlag } from '@/utils/countryFlags';
 import { getCountryName, countryToLocation } from '@/utils/locations';
 import { canonicalizeLocationContext } from '@/utils/locationContext';
@@ -40,6 +40,7 @@ type LocationOption = { kind: 'country'; company: Company; location: string | nu
 export const CompanySwitcher = ({ className, variant = 'ghost', alwaysMounted = false, onPendingLocationChange, onIntentPrefetch }: CompanySwitcherProps) => {
   const { currentCompany, userCompanies, switchCompany, loading } = useCompany();
   const [isOpen, setIsOpen] = useState(false);
+  const orgLogos = useOrgBrandLogos(userCompanies.map((c) => c.organization_id));
 
 
   if (loading) {
@@ -54,11 +55,6 @@ export const CompanySwitcher = ({ className, variant = 'ghost', alwaysMounted = 
   if (!currentCompany) {
     return null;
   }
-
-  const getCompanyDomain = (companyName: string) => {
-    // Convert "Netflix" -> "netflix.com", "T Rowe Price" -> "troweprice.com"
-    return companyName.toLowerCase().replace(/\s+/g, '') + '.com';
-  };
 
   const isCurrentOption = (opt: LocationOption) => opt.company.id === currentCompany?.id;
 
@@ -172,7 +168,7 @@ export const CompanySwitcher = ({ className, variant = 'ghost', alwaysMounted = 
           )}
         >
           <div className="flex items-center gap-2">
-            <Favicon domain={getCompanyDomain(currentCompany.name)} size="sm" />
+            <CompanyMark mark={markFor([currentCompany], orgLogos)} />
             <span className="font-medium truncate max-w-[120px] sm:max-w-[150px]">
               {currentCompany.name}
             </span>
@@ -209,7 +205,7 @@ export const CompanySwitcher = ({ className, variant = 'ghost', alwaysMounted = 
                   className="cursor-pointer flex items-center gap-2"
                 >
                   {isCurrent ? <Check className="h-4 w-4 text-[#13274F]" /> : <div className="h-4 w-4" />}
-                  <Favicon domain={getCompanyDomain(group.name)} size="sm" />
+                  <CompanyMark mark={markFor(group.companies, orgLogos)} />
                   <span className={cn('flex-1 text-sm', isCurrent && 'font-semibold text-[#13274F]')}>
                     {group.name}
                   </span>
@@ -232,7 +228,7 @@ export const CompanySwitcher = ({ className, variant = 'ghost', alwaysMounted = 
                 >
                   <div className="flex items-center gap-2 flex-1">
                     {isCurrentGroup ? <Check className="h-4 w-4 text-[#13274F]" /> : <div className="h-4 w-4" />}
-                    <Favicon domain={getCompanyDomain(group.name)} size="sm" />
+                    <CompanyMark mark={markFor(group.companies, orgLogos)} />
                     <span className={cn('text-sm', isCurrentGroup && 'font-semibold text-[#13274F]')}>
                       {group.name}
                     </span>

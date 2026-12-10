@@ -7,6 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import { OrgCompaniesPanel } from './OrgCompaniesPanel';
 import { CompanyBatchTab } from './CompanyBatchTab';
 import { ActivateTab } from './ActivateTab';
+import { BrandTab } from './BrandTab';
 import { RecencyCoverageTab } from './RecencyCoverageTab';
 import { OrgLogo } from './OrgLogo';
 import { WorkspaceActionsSlot } from './WorkspaceActions';
@@ -20,6 +21,7 @@ const SECTIONS = [
   { id: 'recency', label: 'Recency' },
   { id: 'members', label: 'Members' },
   { id: 'reports', label: 'Reports' },
+  { id: 'brand', label: 'Brand' },
   { id: 'activate', label: 'Amplify' },
 ] as const;
 type Section = (typeof SECTIONS)[number]['id'];
@@ -85,6 +87,7 @@ export const OrgWorkspace = ({ org, logoSrc, onBack, reportsPanel, membersPanel 
       {section === 'recency' && <RecencyCoverageTab organizationId={org.id} />}
       {section === 'members' && membersPanel}
       {section === 'reports' && reportsPanel}
+      {section === 'brand' && <BrandTab organizationId={org.id} orgName={org.name} />}
       {section === 'activate' && <ActivateTab organizationId={org.id} />}
       </WorkspaceActionsSlot.Provider>
     </div>
