@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useRef, memo } from "react";
 import type { DomainStats, CompetitorStats, ScopeStatsRow, ScopeDailyStatsRow, ScopePromptTypeStatsRow } from '@/hooks/dashboard/dashboardQueries';
-import { poolCompetitorRows } from '@/hooks/dashboard/scopeStatsSelect';
 import { quarterKeyOfMonthStr } from '@/utils/quarterKey';
 import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { MetricCard } from "./MetricCard";
@@ -11,8 +10,6 @@ import { usePersistedState } from "@/hooks/usePersistedState";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { EpsDrilldownSheet } from "./EpsDrilldownSheet";
-import { computeDiscoveryStats } from "@/lib/discoveryStats";
 import { sentimentRatioV2 } from "@/lib/sentimentV2";
 import ReactMarkdown from 'react-markdown';
 import { Badge } from "@/components/ui/badge";
@@ -205,7 +202,6 @@ export const OverviewTab = memo(({
   selectedJobFunction = 'all',
   onJobFunctionChange,
 }: OverviewTabProps) => {
-  const [isEpsDrilldownOpen, setIsEpsDrilldownOpen] = useState(false);
   // Modal states - persisted
   const [selectedCompetitor, setSelectedCompetitor] = usePersistedState<string | null>('overviewTab.selectedCompetitor', null);
   const [isCompetitorModalOpen, setIsCompetitorModalOpen] = usePersistedState<boolean>('overviewTab.isCompetitorModalOpen', false);
@@ -981,77 +977,6 @@ export const OverviewTab = memo(({
     }));
   }, [llmMentionRankings]);
 
-  // EpsDrilldownSheet props — memoized so every re-render doesn't rescan
-  // responses and hand the sheet fresh object identities.
-  const discoveryStats = useMemo(() => {
-    // Cube path: visibility from the prompt-type cube's discovery rows, top
-    // surfaced entities from the competitor cube (both pooled by quarter +
-    // job function; the cube dedupes per response and canonicalizes names).
-    if (cubePromptTypeRows && competitorStats) {
-      let total = 0;
-      let mentioned = 0;
-      for (const r of cubePromptTypeRows) {
-        if (r.prompt_type !== 'discovery') continue;
-        if (cubeQuarterKey && quarterKeyOfMonthStr(String(r.response_month)) !== cubeQuarterKey) continue;
-        if (cubeJobFunction != null && r.job_function_context !== cubeJobFunction) continue;
-        total += r.total_responses || 0;
-        mentioned += r.mentioned_responses || 0;
-      }
-      if (total === 0) return null;
-      const targetKey = companyName.trim().toLowerCase();
-      const pooled = poolCompetitorRows(competitorStats.rows, {
-        quarterKey: cubeQuarterKey,
-        jobFunction: cubeJobFunction,
-        promptType: 'discovery',
-      });
-      const topEntities = [...pooled.values()]
-        .filter(e => e.discoveryMentions > 0 && e.name.trim().toLowerCase() !== targetKey)
-        .sort((a, b) => b.discoveryMentions - a.discoveryMentions)
-        .slice(0, 5)
-        .map(e => ({
-          name: e.name,
-          mentions: e.discoveryMentions,
-          pct: (e.discoveryMentions / total) * 100,
-        }));
-      return {
-        totalResponses: total,
-        targetVisibilityPct: (mentioned / total) * 100,
-        topEntities,
-      };
-    }
-    // Raw fallback: cubes not yet backfilled. Function-filtered to match the
-    // cube path, so the pill has the same effect on both paths.
-    return computeDiscoveryStats(fnResponses, companyName);
-  }, [cubePromptTypeRows, competitorStats, cubeQuarterKey, cubeJobFunction, fnResponses, companyName]);
-
-  const topJobFunctions = useMemo(() => {
-    // Cube path: responses per non-empty function in the selected quarter.
-    if (cubeScopeRows) {
-      const counts = new Map<string, number>();
-      for (const r of cubeScopeRows) {
-        if (!r.job_function_context) continue;
-        if (cubeQuarterKey && quarterKeyOfMonthStr(String(r.response_month)) !== cubeQuarterKey) continue;
-        counts.set(r.job_function_context, (counts.get(r.job_function_context) ?? 0) + (r.total_responses || 0));
-      }
-      return [...counts.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 4)
-        .map(([j, c]) => `${j} (${c})`)
-        .join(", ");
-    }
-    // Raw fallback: scope stats not yet backfilled.
-    const counts = new Map<string, number>();
-    responses.forEach((r: any) => {
-      const jf = r.confirmed_prompts?.job_function_context;
-      if (jf) counts.set(jf, (counts.get(jf) ?? 0) + 1);
-    });
-    return [...counts.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([j, c]) => `${j} (${c})`)
-      .join(", ");
-  }, [cubeScopeRows, cubeQuarterKey, responses]);
-
   return (
     <div className="px-ov flex flex-col gap-4 w-full min-h-0">
       {/* Ask PerceptionX — the chat box. Typing here opens /chat with the
@@ -1069,8 +994,7 @@ export const OverviewTab = memo(({
         {/* EPS card — the score sits in the header's right slot; the chart fills the body. */}
         <Card
           data-tour="eps-card"
-          className="flex h-[248px] cursor-pointer flex-col overflow-hidden rounded-lg border border-gray-200 bg-white p-0 shadow-[0_1px_2px_rgba(0,0,0,.05)]"
-          onClick={() => setIsEpsDrilldownOpen(true)}
+          className="flex h-[248px] flex-col overflow-hidden rounded-lg border border-gray-200 bg-white p-0 shadow-[0_1px_2px_rgba(0,0,0,.05)]"
         >
           <div className="flex flex-none items-center gap-1.5 px-4 pb-2.5 pt-[14px]">
             <CardTitle className="text-[15px] font-medium text-[#13274F]">Overall Score</CardTitle>
@@ -1163,8 +1087,7 @@ export const OverviewTab = memo(({
         {/* Breakdown card — three rows: name · value · delta, bar, "was X%". */}
         <Card
           data-tour="eps-breakdown"
-          className="flex h-[248px] cursor-pointer flex-col overflow-hidden rounded-lg border border-gray-200 bg-white p-0 shadow-[0_1px_2px_rgba(0,0,0,.05)]"
-          onClick={() => setIsEpsDrilldownOpen(true)}
+          className="flex h-[248px] flex-col overflow-hidden rounded-lg border border-gray-200 bg-white p-0 shadow-[0_1px_2px_rgba(0,0,0,.05)]"
         >
           <div className="flex flex-none items-center gap-1.5 px-4 pb-2 pt-[14px]">
             <CardTitle className="text-[15px] font-medium text-[#13274F]">Breakdown</CardTitle>
@@ -1173,7 +1096,7 @@ export const OverviewTab = memo(({
                 <TooltipTrigger asChild>
                   <span className="cursor-pointer"><HelpCircle className="h-3.5 w-3.5 text-gray-400 hover:text-gray-600" /></span>
                 </TooltipTrigger>
-                <TooltipContent side="top">Click to learn more about each score component</TooltipContent>
+                <TooltipContent side="top">The three parts of the Overall Score, with the change since the last period.</TooltipContent>
               </Tooltip>
             </TooltipProvider>
             <div className="flex-1" />
@@ -1373,23 +1296,6 @@ export const OverviewTab = memo(({
           </div>
         </DialogContent>
       </Dialog>
-
-
-      {/* Kept mounted while closed: conditionally mounting on `open` would
-          unmount the radix Sheet mid-close and skip its slide-out animation.
-          Gating the sheet's data hooks on `open` lives in the sheet itself. */}
-      <EpsDrilldownSheet
-        open={isEpsDrilldownOpen}
-        onOpenChange={setIsEpsDrilldownOpen}
-        score={metrics.perceptionScore}
-        label={metrics.perceptionLabel}
-        companyName={companyName}
-        market={market}
-        liveSentiment={metrics.sentimentScore}
-        liveVisibility={metrics.visibilityScore}
-        discoveryStats={discoveryStats}
-        topJobFunctions={topJobFunctions}
-      />
     </div>
   );
 });
