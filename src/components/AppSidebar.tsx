@@ -148,7 +148,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
         data-tour={opts.tour}
         aria-current={opts.active ? 'page' : undefined}
         className={cn(
-          'relative flex w-[70px] flex-col items-center gap-1 rounded-xl px-0 py-1.5 text-[10px] tracking-[-0.01em] leading-tight transition-colors [@media(max-height:700px)]:py-1',
+          'relative flex w-[70px] flex-col items-center gap-1 rounded-xl px-0 py-1.5 text-[10px] tracking-[-0.01em] leading-tight transition-colors [@media(max-height:760px)]:gap-0.5 [@media(max-height:760px)]:py-0.5',
           opts.active ? 'bg-[#13274F]/[0.09] font-semibold text-[#13274F]' : 'text-gray-500 hover:bg-gray-200/60 hover:text-[#13274F]',
           opts.muted && 'cursor-not-allowed opacity-60'
         )}
@@ -168,10 +168,12 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
           <div className="box-content flex h-16 w-full flex-none items-center justify-center border-b border-gray-200/50">
             <img alt="PerceptionX" className="h-7 w-7 object-contain" src="/logos/perceptionx-small.png" />
           </div>
-          <nav className="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto pt-3">
+          {/* Short laptop screens (1366x768, 1280x720) tighten the spacing so
+              every item, the profile menu included, fits without scrolling. */}
+          <nav className="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto pt-3 [@media(max-height:760px)]:gap-0.5 [@media(max-height:760px)]:pt-2">
             {groups.map((group, i) => (
-              <div key={group.title} className="flex w-full flex-col items-center gap-1">
-                {i > 0 && <div className="my-1 h-px w-8 bg-gray-200" />}
+              <div key={group.title} className="flex w-full flex-col items-center gap-1 [@media(max-height:760px)]:gap-0.5">
+                {i > 0 && <div className="my-1 h-px w-8 bg-gray-200 [@media(max-height:760px)]:my-0.5" />}
                 {group.items.map(item => railItem(
                   item.section,
                   item.title,
@@ -182,7 +184,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
               </div>
             ))}
           </nav>
-          <div className="flex w-full flex-col items-center gap-1 pt-2">
+          <div className="flex w-full flex-col items-center gap-1 pt-2 [@media(max-height:760px)]:gap-0.5 [@media(max-height:760px)]:pt-1">
             {ASK_AI_ENABLED && railItem('integrations', 'Connect AI', Plug, () => setWhatsNew({ open: true, step: 'form' }))}
             {railItem('tour', 'Tour', Compass, startWalkthrough)}
             {superAdminOrgs.length > 0 && railItem('invite', 'Invite', UserPlus, () => setInviteModalOpen(true))}
