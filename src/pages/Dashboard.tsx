@@ -36,6 +36,7 @@ const CompetitorsTab = lazyWithRetry(() => import("@/components/dashboard/Compet
 const ThematicAnalysisTab = lazyWithRetry(() => import("@/components/dashboard/ThematicAnalysisTab").then(module => ({ default: module.ThematicAnalysisTab })));
 const PromptsTab = lazyWithRetry(() => import("@/components/dashboard/PromptsTab").then(module => ({ default: module.PromptsTab })));
 const ActionsTab = lazyWithRetry(() => import("@/components/dashboard/ActionsTab").then(module => ({ default: module.ActionsTab })));
+const NarrativeTab = lazyWithRetry(() => import("@/components/dashboard/NarrativeTab").then(module => ({ default: module.NarrativeTab })));
 import LLMLogo from "@/components/LLMLogo";
 import { useRefreshPrompts } from "@/hooks/useRefreshPrompts";
 import { LoadingScreen, useLoadingHandoff } from "@/components/ui/loading-screen";
@@ -56,6 +57,7 @@ const SECTION_TITLES: Record<string, string> = {
   prompts: "Prompts",
   reports: "Reports",
   actions: "Actions",
+  narrative: "Narrative",
 };
 
 interface DatabaseOnboardingData {
@@ -352,7 +354,7 @@ const DashboardContent = ({ defaultGroup, defaultSection }: DashboardProps = {})
   // the session). Overview drill-downs that need raw text (competitor
   // mentions) request it themselves.
   useEffect(() => {
-    if (activeSection !== 'overview') requestRawResponses();
+    if (activeSection !== 'overview' && activeSection !== 'narrative') requestRawResponses();
   }, [activeSection, requestRawResponses]);
   const [activeGroup, setActiveGroup] = useState(defaultGroup || "dashboard");
   useDocumentTitle(SECTION_TITLES[activeSection]);
@@ -383,6 +385,7 @@ const DashboardContent = ({ defaultGroup, defaultSection }: DashboardProps = {})
       competitors: '/dashboard/competitors',
       thematic: '/dashboard/themes',
       actions: '/dashboard/actions',
+      narrative: '/dashboard/narrative',
       prompts: '/monitor',
       reports: '/analyze/reports',
     };
@@ -584,6 +587,8 @@ const DashboardContent = ({ defaultGroup, defaultSection }: DashboardProps = {})
         navigate('/dashboard/themes');
       } else if (section === 'actions') {
         navigate('/dashboard/actions');
+      } else if (section === 'narrative') {
+        navigate('/dashboard/narrative');
       }
     } else if (activeGroup === 'monitor') {
       if (section === 'prompts') {
@@ -617,6 +622,7 @@ const DashboardContent = ({ defaultGroup, defaultSection }: DashboardProps = {})
         case "thematic": return <ThematicSkeleton />;
         case "search": return <SearchSkeleton />;
         case "actions": return <ReportsSkeleton />;
+        case "narrative": return <ReportsSkeleton />;
         default: return <OverviewSkeleton />;
       }
     }
@@ -800,6 +806,14 @@ const DashboardContent = ({ defaultGroup, defaultSection }: DashboardProps = {})
           </Suspense>
         )}
 
+        {/* Narrative reads its own tables, not the response data; mounted
+            only while active. Coming soon for clients until launch. */}
+        {activeSection === 'narrative' && (
+          <Suspense fallback={<ReportsSkeleton />}>
+            <NarrativeTab />
+          </Suspense>
+        )}
+
         {activeSection === 'reports' && reportsContent && (
           <div>{reportsContent}</div>
         )}
@@ -824,6 +838,10 @@ const DashboardContent = ({ defaultGroup, defaultSection }: DashboardProps = {})
       />
     );
   }
+
+  // Reports and Narrative cover a fixed scope, so the header's market and job
+  // function filters do not apply to them.
+  const noHeaderFilters = activeSection === 'reports' || activeSection === 'narrative';
 
   // Always render the sidebar and main layout, only show loading in content area
   return (
@@ -873,16 +891,16 @@ const DashboardContent = ({ defaultGroup, defaultSection }: DashboardProps = {})
           onFixData={fixExistingPrompts}
           hasDataIssues={hasDataIssues}
           alwaysMounted={true}
-          selectedLocation={activeSection === 'reports' ? undefined : selectedLocation}
-          onLocationChange={activeSection === 'reports' ? undefined : handleLocationChange}
-          onPendingLocationChange={activeSection === 'reports' ? undefined : setPendingLocation}
-          locationOptions={activeSection === 'reports' ? undefined : locationOptions}
-          jobFunctionOptions={activeSection === 'reports' ? undefined : jobFunctionOptions}
+          selectedLocation={noHeaderFilters ? undefined : selectedLocation}
+          onLocationChange={noHeaderFilters ? undefined : handleLocationChange}
+          onPendingLocationChange={noHeaderFilters ? undefined : setPendingLocation}
+          locationOptions={noHeaderFilters ? undefined : locationOptions}
+          jobFunctionOptions={noHeaderFilters ? undefined : jobFunctionOptions}
           selectedJobFunction={selectedJobFunction}
-          onJobFunctionChange={activeSection === 'reports' ? undefined : handleJobFunctionChange}
+          onJobFunctionChange={noHeaderFilters ? undefined : handleJobFunctionChange}
           userId={user?.id ?? null}
           companyId={currentCompany?.id ?? null}
-          onLocationPrefetch={activeSection === 'reports' ? undefined : prefetchLocationRollups}
+          onLocationPrefetch={noHeaderFilters ? undefined : prefetchLocationRollups}
           onCompanyPrefetch={prefetchCompanyRollups}
           onOpenSearch={() => setCommandOpen(true)}
         />

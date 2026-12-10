@@ -100,7 +100,12 @@ lens_cells = "".join(f'''<div class="cell" style="background:{band(v["alignment"
 model_cells = "".join(f'''<div class="m"><span class="m-name">{e(MODELS.get(k, k))}</span>
   <div class="bar"><div style="width:{v:.0f}%"></div></div><span class="m-val">{pct(v)}</span></div>''' for k, v in D["models"].items())
 
-editor = "".join(f'''<section class="grp"><h5>{e(THEMES[t])}</h5>{"".join(f"""
+TA = D.get("theme_alignment", {})  # theme -> % of the theme's answers repeating at least one claim on it
+def grp_head(t):
+    if t not in TA: return f"<h5>{e(THEMES[t])}</h5>"
+    return f'<h5>{e(THEMES[t])} <span class="ta">{pct(TA[t])} of answers on this theme repeat one of these claims</span></h5>'
+
+editor = "".join(f'''<section class="grp">{grp_head(t)}{"".join(f"""
   <div class="claim"><div><p>{e(c["claim"])}</p><p class="src-line">{e(c["source_label"])}{" · Close to the 20% line" if c.get("borderline") else ""}</p></div>{chip(c["status"])}</div>""" for c in cs)}</section>'''
                  for t, cs in sorted(claims_by_theme.items(), key=lambda kv: THEMES[kv[0]]))
 
@@ -155,13 +160,14 @@ blockquote{{margin:0;padding:10px 12px;border-left:3px solid var(--rose);backgro
 .grp{{margin-bottom:14px}} .grp h5{{font-size:13px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}}
 .claim{{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}}
 .claim p{{margin:0;font-size:14px}} .src-line{{font-size:11px!important;color:var(--mute)}}
+.ta{{font-weight:400;font-size:12px;color:var(--mute);margin-left:6px}}
 .notes{{font-size:12px;color:var(--mute);margin-top:18px}} .notes li{{margin:3px 0}}
 footer{{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:22px}}
 </style></head><body><div class="wrap">
 <div class="banner"><span><b>Preview.</b> Employer Narrative is coming to your PerceptionX report from 2027.</span><span>Prepared for {e(D["client"])}</span></div>
 <header class="top"><div><h1>Employer Narrative</h1><div class="scope">{e(D["scope"])}</div></div>
 <div class="kpi">
-  <div class="k"><div class="v">{pct(D["alignment"])}</div><div class="l">Narrative alignment<br>answers that repeat at least one of your claims</div></div>
+  <div class="k"><div class="v">{pct(D["alignment"])}</div><div class="l">{D.get("alignment_label", "Narrative alignment<br>answers that repeat at least one of your claims")}</div></div>
   <div class="k"><div class="l">Your claims, by status</div>
     <div class="mix">{"".join(f'<div style="width:{v}%;background:{STATUS_COLOR[s]}"></div>' for s, v in status_mix.items() if v)}</div>
     <div class="legend-mix">{"".join(f'<span>{e(s)} {mix_label[s]}%</span>' for s, v in status_mix.items() if v)}</div></div>

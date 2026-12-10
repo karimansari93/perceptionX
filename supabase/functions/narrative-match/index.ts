@@ -16,6 +16,16 @@ import Anthropic from "https://esm.sh/@anthropic-ai/sdk@0.65.0";
 //   {"action":"annotate_submit", "company_ids":[...], "matcher_version":"...", "dry_run":true|false}
 //     optional "response_ids" and "missing_only":true (rows without framing / cause)
 //   {"action":"annotate_collect", "batch_id":"...", "matcher_version":"..."}
+// Optional on submit, for samples built from older collections (2026-12-08):
+//   "location_contexts" may contain null (prompts with no country set);
+//   "ai_models":[...] keeps only those assistants;
+//   "theme_source":"legacy" reads themes stored before classifier versions were
+//   recorded (classifier_version IS NULL) and maps v1 ids to v2 ids with the
+//   legacy map from docs/methodology-v2-prompt-taxonomy.md (section 2.1).
+// Optional on submit, verify_submit and annotate_submit (2026-12-08):
+//   "claim_ids":[...] keeps only those claims, for claims added after a run.
+//   Without it, a re-run would store the existing claims a second time under
+//   the newer matcher version and the final-verdict view would count them twice.
 // Service-role callers only: every call can spend money.
 
 const MODEL = "claude-haiku-5-5";
@@ -23,6 +33,17 @@ const MATCHER_VERSION = "narrative-v3.2-2026-12";
 const VERIFY_MODEL = "claude-sonnet-5-5";
 const VERIFIER_VERSION = "narrative-v3.2-verify-2026-12";
 const CLASSIFIER_VERSION = "v2-2026-10-06";
+// Same map as LEGACY_ATTRIBUTE_MAP in src/config/attributes.ts; v2 ids pass through.
+const LEGACY_ATTRIBUTE_MAP: Record<string, string | null> = {
+  "mission-purpose": "mission-purpose-impact",
+  "social-impact": "mission-purpose-impact",
+  "rewards-recognition": "compensation",
+  "security-perks": "job-security",
+  "application-process": "application-communication",
+  "candidate-communication": "application-communication",
+  "overall-candidate-experience": null,
+};
+const toV2 = (id: string): string | null => (id in LEGACY_ATTRIBUTE_MAP ? LEGACY_ATTRIBUTE_MAP[id] : id);
 
 // @ts-ignore Deno.env is available in edge runtime
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -82,17 +103,24 @@ async function loadClaims(companyIds: string[]): Promise<Claim[]> {
 }
 
 const label = (c: Claim) => "c_" + c.id.slice(0, 8);
+const onlyClaims = (p: any, cs: Claim[]) => (Array.isArray(p.claim_ids) ? cs.filter((c) => p.claim_ids.includes(c.id)) : cs);
 
 async function submit(p: any) {
   const { company_ids, location_contexts, start, end } = p;
-  const claims = await loadClaims(company_ids);
+  const legacy = p.theme_source === "legacy";
+  const models: string[] | null = Array.isArray(p.ai_models) ? p.ai_models : null;
+  const claims = onlyClaims(p, await loadClaims(company_ids));
+  const named = (location_contexts as (string | null)[]).filter((l): l is string => l !== null);
+  const withNull = (location_contexts as (string | null)[]).includes(null);
 
   // PostgREST caps every read at 1,000 rows: page everything.
   const promptIds: string[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from("confirmed_prompts")
-      .select("id").in("company_id", company_ids).in("location_context", location_contexts)
-      .order("id").range(from, from + 999);
+    let q = supabase.from("confirmed_prompts").select("id").in("company_id", company_ids);
+    if (withNull && named.length) q = q.or(`location_context.is.null,location_context.in.(${named.map((l) => `"${l}"`).join(",")})`);
+    else if (withNull) q = q.is("location_context", null);
+    else q = q.in("location_context", named);
+    const { data, error } = await q.order("id").range(from, from + 999);
     if (error) throw error;
     promptIds.push(...data!.map((x: any) => x.id));
     if (data!.length < 1000) break;
@@ -101,11 +129,12 @@ async function submit(p: any) {
   const answers: any[] = [];
   for (let i = 0; i < promptIds.length; i += 100) {
     for (let from = 0; ; from += 500) {
-      const { data, error } = await supabase.from("prompt_responses")
+      let q = supabase.from("prompt_responses")
         .select("id, company_id, response_text")
         .in("confirmed_prompt_id", promptIds.slice(i, i + 100))
-        .gte("created_at", start).lt("created_at", end)
-        .order("id").range(from, from + 499);
+        .gte("created_at", start).lt("created_at", end);
+      if (models) q = q.in("ai_model", models);
+      const { data, error } = await q.order("id").range(from, from + 499);
       if (error) throw error;
       answers.push(...data!);
       if (data!.length < 500) break;
@@ -115,15 +144,17 @@ async function submit(p: any) {
   const themes = new Map<string, Set<string>>();
   for (let i = 0; i < answers.length; i += 100) {
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from("ai_themes")
+      let q = supabase.from("ai_themes")
         .select("response_id, attribute_id")
-        .in("response_id", answers.slice(i, i + 100).map((a) => a.id))
-        .eq("classifier_version", CLASSIFIER_VERSION)
-        .order("id").range(from, from + 999);
+        .in("response_id", answers.slice(i, i + 100).map((a) => a.id));
+      q = legacy ? q.is("classifier_version", null) : q.eq("classifier_version", CLASSIFIER_VERSION);
+      const { data, error } = await q.order("id").range(from, from + 999);
       if (error) throw error;
       for (const t of data!) {
+        const a = legacy ? toV2(t.attribute_id) : t.attribute_id;
+        if (!a) continue;
         if (!themes.has(t.response_id)) themes.set(t.response_id, new Set());
-        themes.get(t.response_id)!.add(t.attribute_id);
+        themes.get(t.response_id)!.add(a);
       }
       if (data!.length < 1000) break;
     }
@@ -279,6 +310,7 @@ async function verifySubmit(p: any) {
   // Optional: named answers only, and/or only pairs the verifier has not seen
   // (top-ups after a re-score or a late theming run; never re-checks a pair).
   if (Array.isArray(p.response_ids)) { const only = new Set(p.response_ids); rows = rows.filter((r: any) => only.has(r.response_id)); }
+  if (Array.isArray(p.claim_ids)) { const only = new Set(p.claim_ids); rows = rows.filter((r: any) => only.has(r.claim_id)); }
   if (p.only_unverified === true) {
     const done = new Set((await pageAll(() => supabase.from("narrative_claim_matches").select("claim_id, response_id")
       .eq("matcher_version", verifyOf(base)).order("id"))).map((r: any) => r.claim_id + "|" + r.response_id));
@@ -420,7 +452,7 @@ async function finalRows(base: string, claimIds: string[], responseIds?: string[
 async function annotateSubmit(p: any) {
   const base = p.matcher_version;
   if (!base || base.includes("-verify-")) throw new Error("matcher_version (base) required");
-  const claims = await loadClaims(p.company_ids);
+  const claims = onlyClaims(p, await loadClaims(p.company_ids));
   const claimById = new Map(claims.map((c) => [c.id, c]));
   // Optional top-up: named answers only, and/or only rows still missing a
   // framing or cause tag (rows a re-score or a late theming run added).
