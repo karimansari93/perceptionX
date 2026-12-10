@@ -80,7 +80,9 @@ export const extractDomain = (url: string): string => {
 };
 
 // Logo.dev publishable token (safe to expose client-side; see https://docs.logo.dev).
-const LOGODEV_TOKEN = import.meta.env.VITE_LOGO_DEV_TOKEN as string | undefined;
+// Same pk_ default as Activate and the quarterly digest; override per
+// environment via VITE_LOGO_DEV_TOKEN.
+const LOGODEV_TOKEN = (import.meta.env.VITE_LOGO_DEV_TOKEN as string | undefined) ?? 'pk_ekarmbf-SbmRJ537a9wdxA';
 
 /**
  * Builds a Logo.dev image URL for a domain.

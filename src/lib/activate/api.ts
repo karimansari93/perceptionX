@@ -553,21 +553,18 @@ export async function setActivateLinkEnabled(linkId: string, enabled: boolean): 
   if (error) throw error;
 }
 
+/**
+ * What is Amplify's own on the recipient page. Logo, colours and fonts are the
+ * organization's brand (organization_brand, src/lib/brand.ts); the link
+ * functions merge the two.
+ */
 export interface ActivateBrandingRow {
   org_id: string;
   display_name: string;
   tagline: string | null;
   blurb: string | null;
-  logo_url: string | null;
-  logo_domain: string | null;
   banner_url: string | null;
   hero_image_url?: string | null;
-  heading_font: string | null;
-  body_font: string | null;
-  heading_font_url: string | null;
-  body_font_url: string | null;
-  primary_color: string;
-  accent_color: string;
   /** Share host: 'csl' -> csl.perceptionx.ai/<token>. Null = app-host links. */
   link_subdomain?: string | null;
 }
@@ -631,17 +628,14 @@ export async function getActivateBranding(orgId: string): Promise<ActivateBrandi
 }
 
 export async function saveActivateBranding(row: ActivateBrandingRow): Promise<void> {
+  // Amplify's fields only: the table still carries the old brand columns,
+  // unused since organization_brand, and a save must not write them back.
   const { error } = await table('activate_branding').upsert({
-    ...row,
+    org_id: row.org_id,
+    display_name: row.display_name,
     tagline: row.tagline || null,
     blurb: row.blurb || null,
-    logo_url: row.logo_url || null,
-    logo_domain: row.logo_domain || null,
     banner_url: row.banner_url || null,
-    heading_font: row.heading_font || null,
-    body_font: row.body_font || null,
-    heading_font_url: row.heading_font_url || null,
-    body_font_url: row.body_font_url || null,
     ...('hero_image_url' in row ? { hero_image_url: row.hero_image_url || null } : {}),
     ...('link_subdomain' in row
       ? { link_subdomain: row.link_subdomain?.trim().toLowerCase() || null }
