@@ -148,7 +148,7 @@ export function NarrativeComingSoon({ companyName }: { companyName?: string | nu
       <span className="rounded-full bg-[#13274F]/[0.06] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#13274F]">
         Coming soon · {NARRATIVE_LAUNCH_LABEL}
       </span>
-      <h1 className="mt-4 font-headline text-2xl font-semibold text-[#13274F] sm:text-3xl">Employer Narrative</h1>
+      <h1 data-tour="narrative" className="mt-4 font-headline text-2xl font-semibold text-[#13274F] sm:text-3xl">Employer Narrative</h1>
       <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-gray-600 sm:text-base">
         See how closely AI tells your employer story. We read your careers site and job ads, list the claims you make
         about working at {companyName || 'your company'}, and measure how often AI answers to candidates repeat them,
@@ -346,7 +346,7 @@ export function NarrativeView({
       {banner}
 
       <div>
-        <h1 className="font-headline text-2xl font-semibold text-[#13274F]">Employer Narrative</h1>
+        <h1 data-tour="narrative" className="font-headline text-2xl font-semibold text-[#13274F]">Employer Narrative</h1>
         {scope && <p className="mt-1 text-xs text-gray-500">{scope}</p>}
       </div>
 

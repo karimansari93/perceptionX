@@ -45,7 +45,6 @@ import { usePersistedState } from "@/hooks/usePersistedState";
 import { GENERAL_KEY } from "@/utils/locationContext";
 import { isCompositeKey } from "@/utils/locationSelection";
 import { quarterKeyOfMonthStr } from "@/utils/quarterKey";
-import { WalkthroughProvider } from "@/contexts/WalkthroughContext";
 import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { selectionMarkets } from "@/lib/actions";
 
@@ -965,11 +964,10 @@ interface DashboardProps {
 
 const Dashboard = ({ defaultGroup, defaultSection }: DashboardProps = {}) => (
   <SidebarProvider>
-    <WalkthroughProvider>
-      <TabSearchSeedProvider>
-        <DashboardContent defaultGroup={defaultGroup} defaultSection={defaultSection} />
-      </TabSearchSeedProvider>
-    </WalkthroughProvider>
+    {/* The guided tour's provider sits at the app root (App.tsx). */}
+    <TabSearchSeedProvider>
+      <DashboardContent defaultGroup={defaultGroup} defaultSection={defaultSection} />
+    </TabSearchSeedProvider>
   </SidebarProvider>
 );
 

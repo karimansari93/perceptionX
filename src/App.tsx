@@ -7,6 +7,7 @@ import { createAsyncStoragePersister } from "@tanstack/query-async-storage-persi
 import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
 import { GlobalFetchIndicator } from "@/components/GlobalFetchIndicator";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { WalkthroughProvider } from "@/contexts/WalkthroughContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { CompanyProvider } from "@/contexts/CompanyContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -242,6 +243,9 @@ const App = () => (
                 <Route path="*" element={<ShareHostNotFound />} />
               </Routes>
               ) : (
+              // The guided tour wraps every page so it can cross from the
+              // dashboard to Ask AI and back (src/contexts/WalkthroughContext).
+              <WalkthroughProvider>
               <Routes>
               <Route path="/" element={<Auth />} />
               <Route path="/auth" element={<Auth />} />
@@ -383,6 +387,7 @@ const App = () => (
               } />
               <Route path="*" element={<NotFound />} />
             </Routes>
+              </WalkthroughProvider>
               )}
             </Suspense>
             </CompanyProvider>
