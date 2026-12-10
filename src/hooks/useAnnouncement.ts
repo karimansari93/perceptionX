@@ -2,22 +2,21 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { ANNOUNCEMENT_RELEASED_AT, ANNOUNCEMENT_VERSION } from '@/lib/announcements';
+import { ANNOUNCEMENT_VERSION } from '@/lib/announcements';
 
 const seenKey = (userId: string | null | undefined) => ['announcement', 'seen', ANNOUNCEMENT_VERSION, userId ?? 'anon'] as const;
 
 // Whether the signed-in user still has to see the current announcement.
 // `unseen` is false until the row has been checked, so the modal never
-// flashes for someone who already dismissed it. Brand-new accounts (created
-// after the announcement shipped) are never shown it.
+// flashes for someone who already dismissed it. New accounts included: the
+// sidebar that opens it only renders once the welcome form is done.
 export function useAnnouncement(user: User | null | undefined) {
   const queryClient = useQueryClient();
   const userId = user?.id ?? null;
-  const returning = !!user && (!user.created_at || user.created_at < ANNOUNCEMENT_RELEASED_AT);
 
   const query = useQuery({
     queryKey: seenKey(userId),
-    enabled: !!userId && returning,
+    enabled: !!userId,
     staleTime: Infinity,
     gcTime: Infinity,
     queryFn: async (): Promise<boolean> => {
@@ -33,7 +32,7 @@ export function useAnnouncement(user: User | null | undefined) {
   });
 
   // Fail closed: a read error means "don't show" — never nag on a hiccup.
-  const unseen = returning && query.isSuccess && query.data === false;
+  const unseen = !!userId && query.isSuccess && query.data === false;
 
   const markSeen = useCallback(async () => {
     if (!userId) return;

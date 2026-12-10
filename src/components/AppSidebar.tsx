@@ -46,7 +46,8 @@ interface NavigationGroup {
   items: NavigationItem[];
 }
 
-const navigationGroups: NavigationGroup[] = [
+// Exported for the tour test: the guided tour must visit every page listed here.
+export const navigationGroups: NavigationGroup[] = [
   {
     title: "Dashboard",
     items: [
@@ -94,9 +95,10 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
   const { start: startWalkthrough } = useWalkthrough();
   const { orgs: superAdminOrgs } = useSuperAdminOrgs();
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
-  // What's-new: opens once per announcement version for returning users
-  // (ProfileSetupGate runs first, so brand-new accounts never see it), and
-  // again from the "Set up AI integrations" card, straight on the form.
+  // What's-new: opens once per announcement version for every user, new
+  // invitees included (ProfileSetupGate and the welcome form run first, so it
+  // lands on their first dashboard visit), and again from the Connect AI
+  // button, straight on the form.
   const { user } = useAuth();
   const { isAdmin: platformAdmin } = useIsPlatformAdmin();
   const { viewAsMember } = useCompany();
@@ -108,7 +110,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
   const { unseen: announcementUnseen, markSeen: markAnnouncementSeen } = useAnnouncement(user);
   const [whatsNew, setWhatsNew] = useState<{ open: boolean; step: AnnouncementStep }>({ open: false, step: 'intro' });
   useEffect(() => {
-    if (ASK_AI_ENABLED && announcementUnseen) setWhatsNew({ open: true, step: 'intro' });
+    if (announcementUnseen) setWhatsNew({ open: true, step: 'intro' });
   }, [announcementUnseen]);
   const closeWhatsNew = () => { setWhatsNew(w => ({ ...w, open: false })); void markAnnouncementSeen(); };
 
@@ -187,7 +189,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
               </Fragment>
             ))}
             <div aria-hidden className="flex-1" />
-            {ASK_AI_ENABLED && railItem('integrations', 'Connect AI', Plug, () => setWhatsNew({ open: true, step: 'form' }))}
+            {ASK_AI_ENABLED && railItem('integrations', 'Connect AI', Plug, () => setWhatsNew({ open: true, step: 'form' }), { tour: 'connect-ai' })}
             {railItem('tour', 'Tour', Compass, startWalkthrough)}
             {superAdminOrgs.length > 0 && railItem('invite', 'Invite', UserPlus, () => setInviteModalOpen(true))}
             <div className="mt-1 flex-none"><UserMenu compact /></div>

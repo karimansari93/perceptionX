@@ -1,11 +1,12 @@
 // What's-new announcements. Bump ANNOUNCEMENT_VERSION to ship the next one:
 // the modal re-opens once for every user who has not dismissed that version
-// (announcement_seen keeps one row per user per version).
-export const ANNOUNCEMENT_VERSION = 'ask-ai-and-integrations-2026-09';
-
-// Accounts created after the announcement shipped are not "returning users":
-// they meet Ask AI on their first login and never see the announcement.
-export const ANNOUNCEMENT_RELEASED_AT = '2026-09-08T00:00:00Z';
+// (announcement_seen keeps one row per user per version). Previous version:
+// 'ask-ai-and-integrations-2026-09' (Ask AI and the integrations form).
+//
+// Since December 2026 new accounts see it too (Karim, 2026-12-10): invitees
+// get it once, on their first dashboard visit after the welcome form, and it
+// ends on the offer of the full tour.
+export const ANNOUNCEMENT_VERSION = 'whats-new-narrative-2026-12';
 
 export type AnnouncementStep = 'intro' | 'form' | 'done';
 

@@ -72,7 +72,7 @@ export function ChatWelcome({
         </div>
 
         {/* Composer card */}
-        <div {...attach.dropProps} className={cn('rounded-2xl border border-gray-200 bg-white px-[18px] pt-4 pb-[14px] transition-shadow', dropRing(attach.dragging))}>
+        <div data-tour="ask-ai-page" {...attach.dropProps} className={cn('rounded-2xl border border-gray-200 bg-white px-[18px] pt-4 pb-[14px] transition-shadow', dropRing(attach.dragging))}>
           <DraftAttachments files={attach.files} onRemove={attach.remove} />
           <input
             value={draft}
