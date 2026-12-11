@@ -92,7 +92,7 @@ function ConnectArt() {
       <div className="grid grid-cols-2 gap-2">
         {INTRO_ASSISTANTS.map(a => (
           <span key={a.key} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#13274F]/10 bg-white shadow-[0_2px_8px_rgba(19,39,79,.06)]">
-            <Favicon domain={a.domain} size="sm" className="!h-5 !w-5 rounded" />
+            <Favicon domain={a.domain} size="lg" className="rounded" />
           </span>
         ))}
       </div>
@@ -423,7 +423,7 @@ export function WhatsNewModal({ open, initialStep, onClose }: WhatsNewModalProps
                 </span>
                 <h2 className="font-headline text-[19px] font-bold leading-[1.3] tracking-[-0.02em] text-[#13274F]">Thanks, we will be in touch</h2>
                 <p className="max-w-[360px] text-[13px] leading-[1.5] text-[#6b7280]">
-                  We will get in touch about the assistants you picked. In the meantime, Ask AI is live on every dashboard.
+                  We will follow up on the assistants you picked. In the meantime, Ask AI is live on every dashboard.
                 </p>
               </div>
               <div className="flex justify-center gap-2.5 px-6 pb-[22px] pt-4">
