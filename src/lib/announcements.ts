@@ -31,13 +31,13 @@ export interface AssistantListing extends AssistantMark {
 
 // Assistants where PerceptionX is listed in the directory: the Connect AI
 // form links straight to these. ChatGPT: OpenAI's app directory (app approved
-// 2026-09-20). Claude: Anthropic's connector directory (published 2026-12-11).
+// 2026-09-20). Claude: the listing is a plugin page in Anthropic's directory (published 2026-12-11).
 export const ASSISTANT_LISTINGS: AssistantListing[] = [
   {
     key: 'chatgpt', name: 'ChatGPT', domain: 'chatgpt.com',
     url: 'https://chatgpt.com/plugins/plugin_asdk_app_6a9a84607ce88191a3cf97bef308fe06',
   },
-  { key: 'claude', name: 'Claude', domain: 'claude.ai', url: 'https://claude.ai/directory/connectors/perceptionx' },
+  { key: 'claude', name: 'Claude', domain: 'claude.ai', url: 'https://claude.ai/plugins/id/plugin_012U32RwgwGij1k3kMkpDSzA?via=directory' },
 ];
 
 const LISTED = new Set(ASSISTANT_LISTINGS.map(a => a.key));

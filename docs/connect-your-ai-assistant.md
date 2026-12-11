@@ -83,7 +83,7 @@ To use it in a chat: start a new chat, open the **+** (or tools) menu, and turn 
 
 ## Set up in Claude
 
-PerceptionX is listed in Claude's connector directory. The quickest way in is the listing itself: `https://claude.ai/directory/connectors/perceptionx`
+PerceptionX is listed in Claude's connector directory. The quickest way in is the listing itself: `https://claude.ai/plugins/id/plugin_012U32RwgwGij1k3kMkpDSzA?via=directory`
 
 1. Open the listing from the link above. Or, in Claude, select **Customize** in the sidebar, then **Connectors**, and search for **PerceptionX**.
 2. Choose **Connect to Claude** (on some pages the button reads **Add**). Claude opens a PerceptionX sign-in page.

@@ -45,7 +45,7 @@ describe("what's new popup", () => {
     render(<MemoryRouter><WhatsNewModal open initialStep="form" onClose={() => {}} /></MemoryRouter>);
 
     const claude = screen.getByRole('link', { name: /Add to Claude/ });
-    expect(claude).toHaveAttribute('href', 'https://claude.ai/directory/connectors/perceptionx');
+    expect(claude).toHaveAttribute('href', 'https://claude.ai/plugins/id/plugin_012U32RwgwGij1k3kMkpDSzA?via=directory');
     expect(claude).toHaveAttribute('target', '_blank');
     const chatgpt = screen.getByRole('link', { name: /Add to ChatGPT/ });
     expect(chatgpt).toHaveAttribute('href', 'https://chatgpt.com/plugins/plugin_asdk_app_6a9a84607ce88191a3cf97bef308fe06');
