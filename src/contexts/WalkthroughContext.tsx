@@ -228,7 +228,7 @@ const STEPS: WalkthroughStep[] = [
     target: '[data-tour="connect-ai"]',
     title: 'Connect AI',
     content:
-      'Want PerceptionX data inside ChatGPT, Microsoft Copilot, Claude or Gemini? Tell us which assistants your team uses and we will get in touch when your connector is ready. Tour, just below, starts this tour again.',
+      'Add PerceptionX to ChatGPT or Claude in a couple of clicks, or tell us which other assistants your team uses. Tour, just below, starts this tour again.',
     placement: 'right',
     disableBeacon: true,
     route: '/monitor',

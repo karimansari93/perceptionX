@@ -2,7 +2,7 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useNavigate } from 'react-router-dom';
 import {
-  ArrowRight, BarChart3, BookOpenText, Check, Compass, Download, Globe, Lightbulb, ListChecks, Loader2, Mail,
+  ArrowRight, ArrowUpRight, BarChart3, BookOpenText, Check, Compass, Download, Globe, Lightbulb, ListChecks, Loader2, Mail,
   MessageSquare, Plug, Sparkles, Users, X,
 } from 'lucide-react';
 import { Dialog, DialogOverlay, DialogPortal } from '@/components/ui/dialog';
@@ -12,7 +12,7 @@ import { useCompany } from '@/contexts/CompanyContext';
 import { useWalkthrough } from '@/contexts/WalkthroughContext';
 import { submitIntegrationRequest } from '@/hooks/useAnnouncement';
 import { ASK_AI_ENABLED } from '@/lib/askAi';
-import { FORM_TOOLS, INTRO_ASSISTANTS, type AnnouncementStep } from '@/lib/announcements';
+import { ASSISTANT_LISTINGS, FORM_TOOLS, INTRO_ASSISTANTS, type AnnouncementStep } from '@/lib/announcements';
 import { NARRATIVE_LAUNCH_LABEL } from '@/lib/narrative';
 import { cn } from '@/lib/utils';
 import { AskAiDemo } from './AskAiDemo';
@@ -92,7 +92,7 @@ function ConnectArt() {
       <div className="grid grid-cols-2 gap-2">
         {INTRO_ASSISTANTS.map(a => (
           <span key={a.key} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#13274F]/10 bg-white shadow-[0_2px_8px_rgba(19,39,79,.06)]">
-            <Favicon domain={a.domain} size="sm" className="!h-5 !w-5 rounded" />
+            <Favicon domain={a.domain} size="lg" className="rounded" />
           </span>
         ))}
       </div>
@@ -131,7 +131,8 @@ function TourArt() {
 }
 
 // The what's-new modal: the slides, then (from Connect, or the rail's
-// Connect AI button) the "which assistants does your team use?" form and
+// Connect AI button) the Connect AI step: direct links to the assistants
+// that list PerceptionX, and the request form for any other assistant, with
 // its confirmation.
 export function WhatsNewModal({ open, initialStep, onClose }: WhatsNewModalProps) {
   const navigate = useNavigate();
@@ -238,8 +239,8 @@ export function WhatsNewModal({ open, initialStep, onClose }: WhatsNewModalProps
       body: (
         <>
           <p>
-            Connect your PerceptionX data to ChatGPT, Microsoft Copilot, Claude or Gemini and ask from there: "how is our
-            sentiment trending in EMEA", "which sources mention our interview process", "summarise this quarter for the board".
+            Add PerceptionX to ChatGPT or Claude and ask from there: "how is our sentiment trending in EMEA", "which
+            sources mention our interview process", "summarise this quarter for the board".
           </p>
           <button type="button" onClick={() => setStep('form')} className={linkBtn}>
             Set up in my AI assistant <ArrowRight className="h-3.5 w-3.5" />
@@ -269,7 +270,7 @@ export function WhatsNewModal({ open, initialStep, onClose }: WhatsNewModalProps
           className="fixed left-1/2 top-1/2 z-[61] w-[calc(100%-48px)] max-w-[520px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[18px] border border-[#13274F]/[0.12] bg-white shadow-[0_24px_60px_rgba(19,39,79,.22)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2 data-[state=open]:duration-300"
         >
           <DialogPrimitive.Title className="sr-only">
-            {step === 'intro' ? `What's new in PerceptionX: ${content[current].title}` : step === 'form' ? 'Which assistants does your team use?' : 'Thanks, we will be in touch'}
+            {step === 'intro' ? `What's new in PerceptionX: ${content[current].title}` : step === 'form' ? 'Add PerceptionX to your AI assistant' : 'Thanks, we will be in touch'}
           </DialogPrimitive.Title>
 
           <DialogPrimitive.Close
@@ -326,15 +327,38 @@ export function WhatsNewModal({ open, initialStep, onClose }: WhatsNewModalProps
           {step === 'form' && (
             <>
               <div className="px-6 pt-[18px]">
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#DB5E89]">Integrations · Early access</div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#DB5E89]">Integrations</div>
                 <h2 className="mt-1 font-headline text-[19px] font-bold leading-[1.3] tracking-[-0.02em] text-[#13274F]">
-                  Which assistants does your team use?
+                  Add PerceptionX to your AI assistant
                 </h2>
                 <p className="mt-1 text-[13px] leading-[1.5] text-[#6b7280]">
-                  Tell us where you want PerceptionX data and we will get in touch when your connector is ready.
+                  Open PerceptionX in your assistant's directory, connect it and sign in with your PerceptionX login.
                 </p>
 
-                <div className="mt-[14px] flex flex-wrap gap-[7px]">
+                <div className="mt-[14px] grid grid-cols-2 gap-2">
+                  {ASSISTANT_LISTINGS.map(a => (
+                    <a
+                      key={a.key}
+                      href={a.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex h-11 items-center gap-2.5 rounded-xl border border-[#13274F]/[0.14] bg-white px-3 text-[13.5px] font-semibold text-[#13274F] transition-colors hover:border-[#DB5E89]"
+                    >
+                      <Favicon domain={a.domain} size="md" className="rounded" />
+                      Add to {a.name}
+                      <ArrowUpRight aria-hidden="true" className="ml-auto h-4 w-4 text-[#9ca3af]" />
+                    </a>
+                  ))}
+                </div>
+
+                <h3 className="mt-5 border-t border-[#13274F]/10 pt-4 text-[14px] font-semibold leading-[1.3] text-[#13274F]">
+                  Use another assistant?
+                </h3>
+                <p className="mt-1 text-[13px] leading-[1.5] text-[#6b7280]">
+                  Tell us which ones your team uses and we will get in touch.
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-[7px]">
                   {FORM_TOOLS.map(t => {
                     const on = selectedTools.includes(t.key);
                     return (
@@ -399,7 +423,7 @@ export function WhatsNewModal({ open, initialStep, onClose }: WhatsNewModalProps
                 </span>
                 <h2 className="font-headline text-[19px] font-bold leading-[1.3] tracking-[-0.02em] text-[#13274F]">Thanks, we will be in touch</h2>
                 <p className="max-w-[360px] text-[13px] leading-[1.5] text-[#6b7280]">
-                  Your team is on the early-access list. In the meantime, Ask AI is live on every dashboard.
+                  We will follow up on the assistants you picked. In the meantime, Ask AI is live on every dashboard.
                 </p>
               </div>
               <div className="flex justify-center gap-2.5 px-6 pb-[22px] pt-4">
