@@ -24,9 +24,28 @@ export const INTRO_ASSISTANTS: AssistantMark[] = [
   { key: 'gemini', name: 'Gemini', domain: 'gemini.google.com' },
 ];
 
-// The request form's chips: the four above plus Perplexity and Slack.
+export interface AssistantListing extends AssistantMark {
+  /** PerceptionX's page in that assistant's own directory. */
+  url: string;
+}
+
+// Assistants where PerceptionX is listed in the directory: the Connect AI
+// form links straight to these. ChatGPT: OpenAI's app directory (app approved
+// 2026-09-20). Claude: Anthropic's connector directory (published 2026-12-11).
+export const ASSISTANT_LISTINGS: AssistantListing[] = [
+  {
+    key: 'chatgpt', name: 'ChatGPT', domain: 'chatgpt.com',
+    url: 'https://chatgpt.com/plugins/plugin_asdk_app_6a9a84607ce88191a3cf97bef308fe06',
+  },
+  { key: 'claude', name: 'Claude', domain: 'claude.ai', url: 'https://claude.ai/directory/connectors/perceptionx' },
+];
+
+const LISTED = new Set(ASSISTANT_LISTINGS.map(a => a.key));
+
+// The request form's chips: the assistants above that have no listing yet,
+// plus Perplexity and Slack.
 export const FORM_TOOLS: AssistantMark[] = [
-  ...INTRO_ASSISTANTS,
+  ...INTRO_ASSISTANTS.filter(a => !LISTED.has(a.key)),
   { key: 'perplexity', name: 'Perplexity', domain: 'perplexity.ai' },
   { key: 'slack', name: 'Slack', domain: 'slack.com' },
 ];

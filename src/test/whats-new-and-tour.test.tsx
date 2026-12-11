@@ -29,14 +29,34 @@ describe("what's new popup", () => {
     expect(startTour).toHaveBeenCalled();
   });
 
-  it('opens straight on the request form from Connect AI, and Back returns to the Connect slide', async () => {
+  it('opens straight on Connect AI from the rail, and Back returns to the Connect slide', async () => {
     const { WhatsNewModal, WHATS_NEW_SLIDES } = await import('@/components/announcement/WhatsNewModal');
     if (!WHATS_NEW_SLIDES.includes('connect')) return;
     render(<MemoryRouter><WhatsNewModal open initialStep="form" onClose={() => {}} /></MemoryRouter>);
-    // The form's heading is also the dialog's screen-reader title, so it appears twice.
-    expect(screen.getAllByRole('heading', { name: 'Which assistants does your team use?' }).length).toBeGreaterThan(0);
+    // The step's heading is also the dialog's screen-reader title, so it appears twice.
+    expect(screen.getAllByRole('heading', { name: 'Add PerceptionX to your AI assistant' }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('heading', { name: 'Use PerceptionX inside your AI assistant' })).toBeInTheDocument();
+  });
+
+  it('links straight to the ChatGPT and Claude listings and keeps the request form for other assistants', async () => {
+    const { WhatsNewModal, WHATS_NEW_SLIDES } = await import('@/components/announcement/WhatsNewModal');
+    if (!WHATS_NEW_SLIDES.includes('connect')) return;
+    render(<MemoryRouter><WhatsNewModal open initialStep="form" onClose={() => {}} /></MemoryRouter>);
+
+    const claude = screen.getByRole('link', { name: /Add to Claude/ });
+    expect(claude).toHaveAttribute('href', 'https://claude.ai/directory/connectors/perceptionx');
+    expect(claude).toHaveAttribute('target', '_blank');
+    const chatgpt = screen.getByRole('link', { name: /Add to ChatGPT/ });
+    expect(chatgpt).toHaveAttribute('href', 'https://chatgpt.com/plugins/plugin_asdk_app_6a9a84607ce88191a3cf97bef308fe06');
+    expect(chatgpt).toHaveAttribute('rel', 'noopener noreferrer');
+
+    // Listed assistants are links, not request chips; the others are still chips.
+    // (A chip's name starts with its favicon's text, so match the end.)
+    expect(screen.queryByRole('button', { name: /Claude$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ChatGPT$/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Gemini$/ }));
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
   });
 });
 

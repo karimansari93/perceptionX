@@ -274,7 +274,7 @@ export function AppSidebar({ activeSection, onSectionChange, onOpenSearch }: App
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block whitespace-nowrap text-[13px] font-semibold leading-[1.2] text-[#13274F]">Set up AI integrations</span>
-                <span className="mt-0.5 block text-[11px] leading-[1.3] text-[#6b7280] [@media(max-height:860px)]:hidden">Use PerceptionX in ChatGPT or any other AI</span>
+                <span className="mt-0.5 block text-[11px] leading-[1.3] text-[#6b7280] [@media(max-height:860px)]:hidden">Use PerceptionX in ChatGPT or Claude</span>
               </span>
             </button>
           )}

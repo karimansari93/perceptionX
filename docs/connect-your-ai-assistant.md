@@ -35,7 +35,7 @@ Every answer comes from your PerceptionX data. Nothing is made up, and when some
 You need three things.
 
 1. **A PerceptionX login.** The same email and password you use for the dashboard.
-2. **The right plan on your AI assistant.** On Claude, any plan can add PerceptionX from Claude's connector directory. On ChatGPT, custom connectors are a paid feature, so free accounts can't add them.
+2. **The right plan on your AI assistant.** On Claude, any plan can add PerceptionX from Claude's connector directory. On ChatGPT, adding PerceptionX by address needs a paid plan.
 3. **Five minutes.** Setup is a one-time job.
 
 Good to know:
@@ -44,13 +44,25 @@ Good to know:
 - **Your organisation only.** The connector only ever sees the organisation you approve. There is no cross-customer data.
 - **You're in control.** You can disconnect from your assistant's settings at any time, and we can revoke access on our side on request.
 
-On Claude, you find PerceptionX in the connector directory, so there's nothing to paste. Everywhere else, you'll need the connector address:
+On ChatGPT and Claude, you find PerceptionX in their directories, so there's nothing to paste. Anywhere else, you'll need the connector address:
 
 `https://app.perceptionx.ai/mcp`
+
+You'll also find both directory links in PerceptionX itself: choose **Connect AI** in the sidebar.
 
 ---
 
 ## Set up in ChatGPT
+
+PerceptionX is listed in ChatGPT's directory: `https://chatgpt.com/plugins/plugin_asdk_app_6a9a84607ce88191a3cf97bef308fe06`
+
+1. Open the listing from the link above and connect it. ChatGPT opens a PerceptionX sign-in page.
+2. Sign in with your PerceptionX login. If you belong to more than one organisation, pick the one you want to connect. Choose **Allow access**.
+3. You're back in ChatGPT with PerceptionX connected.
+
+To use it in a chat: start a new chat, open the **+** (or tools) menu, and turn on **PerceptionX**. Then ask your question.
+
+### Add it by address instead
 
 [Menu names shift a little between ChatGPT releases. If a label looks different, look for "Connectors" and "Developer mode".]
 
@@ -64,8 +76,6 @@ On Claude, you find PerceptionX in the connector directory, so there's nothing t
 5. Choose **Create**. ChatGPT opens a PerceptionX sign-in page.
 6. Sign in with your PerceptionX login. If you belong to more than one organisation, pick the one you want to connect. Choose **Allow access**.
 7. You're back in ChatGPT with PerceptionX listed as a connector.
-
-To use it in a chat: start a new chat, open the **+** (or tools) menu, and turn on **PerceptionX**. Then ask your question.
 
 [Team and Enterprise workspaces: an admin may need to enable Developer mode, or can add the connector once and share it with the workspace.]
 
