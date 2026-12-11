@@ -35,7 +35,7 @@ Every answer comes from your PerceptionX data. Nothing is made up, and when some
 You need three things.
 
 1. **A PerceptionX login.** The same email and password you use for the dashboard.
-2. **A paid plan on your AI assistant.** Custom connectors are a paid feature on all the major assistants. Free tiers can't add them.
+2. **The right plan on your AI assistant.** On Claude, any plan can add PerceptionX from Claude's connector directory. On ChatGPT, custom connectors are a paid feature, so free accounts can't add them.
 3. **Five minutes.** Setup is a one-time job.
 
 Good to know:
@@ -44,7 +44,7 @@ Good to know:
 - **Your organisation only.** The connector only ever sees the organisation you approve. There is no cross-customer data.
 - **You're in control.** You can disconnect from your assistant's settings at any time, and we can revoke access on our side on request.
 
-The connector address you'll need in every case:
+On Claude, you find PerceptionX in the connector directory, so there's nothing to paste. Everywhere else, you'll need the connector address:
 
 `https://app.perceptionx.ai/mcp`
 
@@ -73,18 +73,20 @@ To use it in a chat: start a new chat, open the **+** (or tools) menu, and turn 
 
 ## Set up in Claude
 
-1. Open **Settings**, then **Connectors**.
-2. Choose **Add custom connector**.
-3. Fill in:
-   - Name: **PerceptionX**
-   - URL: `https://app.perceptionx.ai/mcp`
-4. Choose **Add**, then **Connect**. Claude opens a PerceptionX sign-in page.
-5. Sign in with your PerceptionX login. If you belong to more than one organisation, pick the one you want to connect. Choose **Allow access**.
-6. You're back in Claude with PerceptionX showing as connected.
+PerceptionX is listed in Claude's connector directory. The quickest way in is the listing itself: `https://claude.ai/directory/connectors/perceptionx`
 
-To use it in a chat: open the tools menu at the bottom of the message box and make sure **PerceptionX** is switched on. Then ask your question.
+1. Open the listing from the link above. Or, in Claude, select **Customize** in the sidebar, then **Connectors**, and search for **PerceptionX**.
+2. Choose **Connect to Claude** (on some pages the button reads **Add**). Claude opens a PerceptionX sign-in page.
+3. Sign in with your PerceptionX login. If you belong to more than one organisation, pick the one you want to connect. Choose **Allow access**.
+4. You're back in Claude with PerceptionX in your list of connectors.
 
-[Team and Enterprise plans: an owner can add the connector for the whole organisation, and each person then connects with their own PerceptionX login.]
+To use it in a chat: select **+** in the message box, find **PerceptionX** under **Connectors**, and make sure it's switched on. Then ask your question.
+
+The listing carries a **Community** label. That's the label Claude gives connectors built by companies other than Anthropic, which Anthropic screens before listing.
+
+[Team and Enterprise plans: an owner adds PerceptionX for the whole organisation with **Connect for your team**, and each person then connects with their own PerceptionX login. Members who can't add connectors see **Request** instead, which asks their owner to add it.]
+
+[Adding by address still works, for example where an organisation only allows connectors added that way: in **Connectors**, choose **Add**, then **Add custom connector**, and enter the name **PerceptionX** and the address `https://app.perceptionx.ai/mcp`.]
 
 ---
 
@@ -115,6 +117,9 @@ Start again from your assistant. The sign-in link only lives for a few minutes.
 
 **I don't see my organisation on the sign-in page.**
 Your PerceptionX account isn't a member of it yet. Ask your PerceptionX admin to add you, or contact us.
+
+**The sign-in page says access isn't enabled for my organisation.**
+We switch the connector on one organisation at a time. Email team@perceptionx.ai and we'll turn it on for yours.
 
 **The connector is there but the assistant says it has no tools.**
 Remove the connector and add it again. The assistant only reads the tool list when it first connects.

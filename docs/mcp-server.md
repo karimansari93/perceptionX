@@ -144,9 +144,20 @@ Posts the manual QA script from `docs/ask-ai-build-brief.md` §5 plus every `que
 1. `mcp_enable_org` for the org (Ford Motor Company: `0af791f6-db6e-4063-95c4-71cd31f8779a`); confirm quotas.
 2. Verify their users exist as `organization_members` (consent lists only orgs the user belongs to AND that are enabled).
 3. Run the eval with a PAT scoped to their org; spot-check the flagship questions ("how are we doing" — expect Q3 2026 numbers that match the dashboard, "culture in India", "visibility in Japan", "sources in Germany", "top competitor for pay" — expect the SOV-not-sentiment caveat, "why did wellbeing change" — expect points vs Q2 2026 plus the sources in those answers, and never a reference to May/June or Q1 as missing).
-4. Their workspace admin enables Developer Mode and adds `https://app.perceptionx.ai/mcp` (steps above); or we demo via Claude Code + PAT first.
+4. ChatGPT: their workspace admin enables Developer Mode and adds `https://app.perceptionx.ai/mcp`. Claude: an Owner adds PerceptionX from the connector directory with **Connect for your team** (see "Claude directory listing" below). Customer steps for both: `docs/connect-your-ai-assistant.md`. Or we demo via Claude Code + PAT first.
 5. Watch `mcp_request_log` during the first sessions; tune tool descriptions where the host model picks the wrong tool.
 6. Revoke pilot PATs when OAuth is confirmed working.
+
+## Claude directory listing
+
+**Status (2026-12-11):** Anthropic's automated review approved the submission as a **Community** connector. The listing is not live until it is published. Publish it from the submission portal, `https://claude.ai/admin-settings/directory/submissions/perceptionx`; once published it lives at `https://claude.ai/directory/connectors/perceptionx`, which is also the link to send clients. Anthropic's directory team can publish it for us if we reply to their approval email. After publication, the developer portal (`https://claude.ai/directory/manage`) shows the listing's health and usage.
+
+- **Community vs Verified.** Community means Anthropic screened the listing but did not test the tools in depth. Anthropic decides on its own whether to escalate a listing to Verified review (a functional test of each tool, then a checkmark), based on how useful it looks to Claude users. There is no application. The label changes nothing about the tools or the data a client sees.
+- **Access is still our allowlist.** Anyone can find the listing, but the consent page only offers organizations with `mcp_org_settings.enabled = true` (`mcp_enable_org`). A member of any other organization sees "MCP access is not enabled for your organization yet. Contact PerceptionX to enable it." Check who is enabled with `select o.name, s.enabled from mcp_org_settings s join organizations o on o.id = s.organization_id;` before pointing a client at the listing.
+- **Plans.** Directory connectors work on every Claude plan, Free included. On Team and Enterprise an Owner adds PerceptionX for the organization (**Connect for your team**) and members connect with their own PerceptionX login; members without that permission see **Request**, which notifies their Owners.
+- **Keep the URL stable.** The listing points at the server URL we submitted. If that URL changes, Claude keeps existing users on the old one, labels their connector custom, and they must remove it and re-add it from the directory. Change the URL only through the portal, and only with a plan for existing users.
+- **Users who added it by URL.** Clients who added `https://app.perceptionx.ai/mcp` as a custom connector before the listing keep working. Their connector may still show as custom; removing it and adding it from the directory moves them onto the listing.
+- **Sources:** Anthropic's docs on [connector verification](https://claude.com/docs/connectors/verification), the [connectors directory](https://claude.com/docs/connectors/directory) and [getting started with connectors](https://claude.com/docs/connectors/getting-started), read 2026-12-11.
 
 ## ChatGPT directory submission (when we go beyond Developer Mode)
 
